@@ -27,7 +27,10 @@ def target_hosts(text: str) -> list[str]:
     """Public hosts named in an issue body, minus code hosts and docs."""
     hosts = []
     for url in URL_RE.findall(text or ""):
-        host = (urlparse(url.rstrip(".,;:")).hostname or "").lower()
+        try:
+            host = (urlparse(url.rstrip(".,;:")).hostname or "").lower()
+        except ValueError:  # malformed URL in free text (e.g. stray brackets)
+            continue
         if not host or "." not in host or _is_ip(host):
             continue
         if any(host == b or host.endswith("." + b) for b in NOT_A_TARGET):
