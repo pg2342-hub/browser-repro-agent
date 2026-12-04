@@ -137,8 +137,12 @@ def build() -> str:
     cause_rows = "".join(
         f'<tr><td>{e(CAUSE_LABEL.get(c, c))}</td><td class="n">{k}</td><td class="n">{sum(1 for r in res if r["verdict"].get("cause") == c and r["_o"] == "fixed")}</td></tr>'
         for c, k in causes.most_common())
+    full = sum(1 for r in res if r["verdict"].get("reproduced") == "yes")
+    part = sum(1 for r in res if r["verdict"].get("reproduced") == "partly")
     summary = " ".join(
-        f'<span class="sb o-{o}"><b>{count[o]}</b> {e(OUTCOME[o][0].lower())}</span>' for o in OUTCOME)
+        f'<span class="sb o-{o}"><b>{count[o]}</b> {e(OUTCOME[o][0].lower())}'
+        + (f' ({full} fully reproduced, {part} in part)' if o == "fixed" else "") + '</span>'
+        for o in OUTCOME if count[o])
 
     page = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Browser issue repro agent</title>
@@ -207,7 +211,7 @@ def build() -> str:
 </div>
 <aside class="side" aria-label="About this build">
   <nav aria-label="On this page"><a href="#board-h">Every issue</a><a href="#why">Why start with the repro</a><a href="#funnel">From report to working fix</a><a href="#patterns">What keeps breaking</a><a href="#how">How it works</a></nav>
-  <div><h3>Data</h3><p>Real public GitHub issues from browser-use, Playwright, Playwright for Python and Puppeteer. {cands} passed a code filter, a batched Claude triage kept {kept} that could be tried on a public site without logging in, and the newest {n} across repos and failure types are in data/issues.json. Browsers ran on Kernel; the agent ran on {e(data.get("model"))}. Nothing is synthetic, except one issue whose site could not be reached, where the agent rebuilt the markup. Model spend: ${spend:.2f} for the agent, ${triage_cost} for triage.</p></div>
+  <div><h3>Data</h3><p>Real public GitHub issues from browser-use, Playwright, Playwright for Python and Puppeteer. {cands} passed a code filter, a batched Claude triage kept {kept} that could be tried on a public site without logging in, and the newest {n} across repos and failure types are in data/issues.json. Browsers ran on Kernel; the agent ran on {e(data.get("model"))}. Nothing is synthetic, except two issues whose sites could not be reached in the browser, where the agent rebuilt the markup. Model spend: ${spend:.2f} for the agent, ${triage_cost} for triage.</p></div>
   <div><h3>Run it yourself</h3><p>Needs ANTHROPIC_API_KEY and KERNEL_API_KEY.</p><pre>pip install anthropic kernel
 python scripts/collect_issues.py
 python run.py</pre><p>As an MCP server:</p><pre>python -m repro_agent.mcp_server</pre></div>
