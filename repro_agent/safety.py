@@ -75,7 +75,9 @@ BLOCKED_CODE = [
      "drives a purchase flow"),
     (re.compile(r"sign[-_ ]?up|register|create[-_ ]?account|log[-_ ]?in\b|login", re.I),
      "drives an account or login flow"),
-    (re.compile(r"navigator\.webdriver|webdriver\s*[:=]|stealth|fingerprint|user-?agent", re.I),
+    # Reading navigator.userAgent to log the engine version is fine; overriding identity is not.
+    (re.compile(r"defineProperty\s*\(\s*navigator|webdriver\s*[:=]|stealth|fingerprint|"
+                r"['\"]user-?agent['\"]\s*:|userAgent\s*:|setUserAgent|setExtraHTTPHeaders", re.I),
      "changes how the browser identifies itself"),
     (re.compile(r"require\s*\(|import\s*\(|child_process|process\.env|fs\.", re.I),
      "loads modules or reads the environment"),

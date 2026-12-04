@@ -38,6 +38,12 @@ class CheckCode(unittest.TestCase):
         self.assertIn("changes how the browser identifies itself",
                       check_code("await context.setExtraHTTPHeaders({'User-Agent': 'x'})"))
 
+    def test_reading_user_agent_is_allowed(self):
+        self.assertEqual(check_code("return {ua: await page.evaluate(() => navigator.userAgent)};"), [])
+
+    def test_overriding_webdriver_flag_is_refused(self):
+        self.assertTrue(check_code("await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', {get: () => false}))"))
+
     def test_require_is_refused(self):
         self.assertTrue(check_code("const fs = require('fs')"))
 

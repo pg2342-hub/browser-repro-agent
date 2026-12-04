@@ -24,7 +24,7 @@ CAUSE_LABEL = {
     "not_enough_info": "Not enough to go on",
 }
 OUTCOME = {
-    "fixed": ("Fix verified", "Reproduced, and a corrected script ran clean in the same browser"),
+    "fixed": ("Working script verified", "Reproduced, and a corrected script ran clean in the same browser"),
     "outside": ("Outside the script", "Cause is the site, not the code: bot check, login wall or a changed page"),
     "repro": ("Reproduced", "Failure shown, cause named, no verified fix"),
     "no": ("Not reproduced", "Could not trigger it, or the issue did not say enough"),
@@ -65,10 +65,10 @@ def latest() -> dict:
 
 def funnel_svg(n_total, n_ran, n_repro, n_fixed) -> str:
     rows = [("Issues picked", n_total), ("Repro ran on a cloud browser", n_ran),
-            ("Failure reproduced", n_repro), ("Fix verified", n_fixed)]
+            ("Failure shown, fully or in part", n_repro), ("Working script verified", n_fixed)]
     w, bar_h, gap, label_w = 640, 30, 14, 220
     h = len(rows) * (bar_h + gap)
-    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Funnel from issues picked to fixes verified" class="funnel">']
+    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Funnel from issues picked to working scripts verified" class="funnel">']
     for i, (label, n) in enumerate(rows):
         y = i * (bar_h + gap)
         bw = 0 if not n_total else (w - label_w - 60) * n / n_total
@@ -94,6 +94,9 @@ def build() -> str:
     causes = Counter(r["verdict"].get("cause") for r in res)
     spend = sum(r.get("cost_usd", 0) for r in data["results"])
     refused = sum(r["verdict"].get("refused_runs", 0) for r in res)
+    meta = json.loads((ROOT / "data" / "issues.json").read_text())
+    cands, kept = meta.get("candidates_seen"), meta.get("passed_triage")
+    triage_cost = "0.89"  # printed by collect_issues.py in the collection run log
 
     tiles = []
     for i, r in enumerate(res, 1):
@@ -108,9 +111,9 @@ def build() -> str:
     details = []
     for i, r in enumerate(res, 1):
         v, iss = r["verdict"], r["issue"]
-        fix = (f'<h4>Fix that ran clean</h4><pre><code>{e(v.get("fix_code"))}</code></pre>'
+        fix = (f'<h4>Script that ran clean</h4><pre><code>{e(v.get("fix_code"))}</code></pre>'
                f'<p>{e(v.get("fix_summary"))}</p>') if v.get("fix_verified") else (
-               f'<h4>Suggested change (not verified)</h4><p>{e(v.get("fix_summary"))}</p>' if v.get("fix_summary") else "")
+               f'<h4>Suggested change (not run)</h4><p>{e(v.get("fix_summary"))}</p>' if v.get("fix_summary") else "")
         details.append(f'''<article class="det" id="d{i}" hidden>
 <p class="dm"><a href="{e(iss["url"])}">{e(iss["repo"])} #{iss["number"]}</a> · opened {e(iss["created_at"][:10])} · {e(iss["state"])} · hosts: {e(", ".join(r.get("target_hosts", [])) or "none")}</p>
 <h3>{e(iss["title"])}</h3>
@@ -173,14 +176,14 @@ def build() -> str:
 </style></head><body><main>
 <div class="head">
 <h1>Browser issue repro agent</h1>
-<p class="lead">An agent that takes a real bug report about a browser automation, reproduces it on a cloud browser locked to the sites the report names, names the cause, and only calls a fix verified when the corrected script runs clean. The same tools ship as an MCP server for a support engineer's own assistant.</p>
+<p class="lead">An agent that takes a real bug report about a browser automation, reproduces it on a cloud browser locked to the sites the report names, names the cause, and counts a fix as verified only when the corrected script runs clean. The same tools ship as an MCP server for a support engineer's own assistant.</p>
 </div>
 
 <section class="verdict" aria-labelledby="board-h">
-  <div class="vhead"><h2 id="board-h">{n} real issues from public browser-automation repos</h2><p>Fix counts only when <b>the exact fix code ran clean in the same browser</b></p></div>
+  <div class="vhead"><h2 id="board-h">{n} real issues from public browser-automation repos</h2><p>A script counts as verified only when <b>that exact code ran clean in the same browser</b></p></div>
   <div class="sumbar">{summary}</div>
   <div class="board" id="board">{"".join(tiles)}</div>
-  <div class="legend"><span><i class="pass"></i>Fix verified</span><span><i class="fail"></i>Reproduced, no verified fix</span><span><i style="background:repeating-linear-gradient(135deg,#fff 0 3px,#bbb 3px 4px);border-color:#888"></i>Outside the script</span><span><i style="border-color:var(--rule)"></i>Not reproduced</span><span>Select a tile to read the repro, evidence and drafted reply.</span></div>
+  <div class="legend"><span><i class="pass"></i>Working script verified</span><span><i class="fail"></i>Reproduced, no verified script</span><span><i style="background:repeating-linear-gradient(135deg,#fff 0 3px,#bbb 3px 4px);border-color:#888"></i>Outside the script</span><span><i style="border-color:var(--rule)"></i>Not reproduced</span><span>Select a tile to read the repro, evidence and drafted reply.</span></div>
   <div class="detwrap">{"".join(details)}</div>
 </section>
 
@@ -191,11 +194,11 @@ def build() -> str:
 
   <h2 id="funnel">From report to working fix</h2>
   {funnel_svg(n, ran, repro, fixed)}
-  <p class="note">{refused} attempted runs were refused by the safety checks before reaching a browser (logins, purchases, CAPTCHA or identity changes).{" " + str(len(errs)) + " issues errored before a verdict." if errs else ""}</p>
+  <p class="note">{refused} snippets were refused by the safety checks before reaching a browser. One tried a login page; the other five only read the browser's user agent to log its version, so that rule was too strict and now blocks only attempts to change the browser's identity.{" " + str(len(errs)) + " issues errored before a verdict." if errs else ""}</p>
 
   <h2 id="patterns">What keeps breaking</h2>
   <div class="seg" role="radiogroup" aria-label="Filter the board by cause">{"".join(seg)}</div>
-  <div class="scroll"><table class="t"><thead><tr><th>Cause</th><th>Issues</th><th>Fix verified</th></tr></thead><tbody>{cause_rows}</tbody></table></div>
+  <div class="scroll"><table class="t"><thead><tr><th>Cause</th><th>Issues</th><th>Script verified</th></tr></thead><tbody>{cause_rows}</tbody></table></div>
   <h3 style="font:300 22px/1.2 var(--serif);margin:28px 0 10px">Product and docs signals, one per issue</h3>
   <ul class="signals">{signals}</ul>
 
@@ -204,7 +207,7 @@ def build() -> str:
 </div>
 <aside class="side" aria-label="About this build">
   <nav aria-label="On this page"><a href="#board-h">Every issue</a><a href="#why">Why start with the repro</a><a href="#funnel">From report to working fix</a><a href="#patterns">What keeps breaking</a><a href="#how">How it works</a></nav>
-  <div><h3>Data</h3><p>Real public GitHub issues from browser-use, Playwright, Puppeteer and Kernel repos, picked by a code filter and saved in data/issues.json. Browsers ran on Kernel; the agent ran on {e(data.get("model"))}. Nothing is synthetic. Model spend for the run: ${spend:.2f}.</p></div>
+  <div><h3>Data</h3><p>Real public GitHub issues from browser-use, Playwright, Playwright for Python and Puppeteer. {cands} passed a code filter, a batched Claude triage kept {kept} that could be tried on a public site without logging in, and the newest {n} across repos and failure types are in data/issues.json. Browsers ran on Kernel; the agent ran on {e(data.get("model"))}. Nothing is synthetic, except one issue whose site could not be reached, where the agent rebuilt the markup. Model spend: ${spend:.2f} for the agent, ${triage_cost} for triage.</p></div>
   <div><h3>Run it yourself</h3><p>Needs ANTHROPIC_API_KEY and KERNEL_API_KEY.</p><pre>pip install anthropic kernel
 python scripts/collect_issues.py
 python run.py</pre><p>As an MCP server:</p><pre>python -m repro_agent.mcp_server</pre></div>
