@@ -30,7 +30,8 @@ jobs:
       - name: Run the agent
         run: |
           ONLY=$(grep -oP 'only=\K[\d ]+' .github/triggers/live.txt || true)
-          if [ -n "$ONLY" ]; then python run.py --only $ONLY; else python run.py; fi
+          MAX=$(grep -oP 'max=\K\d+' .github/triggers/live.txt || true)
+          if [ -n "$ONLY" ]; then python run.py --only $ONLY; elif [ -n "$MAX" ]; then python run.py --max $MAX; else python run.py; fi
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           KERNEL_API_KEY: ${{ secrets.KERNEL_API_KEY }}

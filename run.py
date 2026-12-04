@@ -18,9 +18,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--issues", default="data/issues.json")
     ap.add_argument("--only", nargs="*", type=int, default=None)
+    ap.add_argument("--max", type=int, default=None, help="first N issues only (smoke test)")
     args = ap.parse_args()
     data = json.loads(Path(args.issues).read_text())
     issues = [i for i in data["issues"] if not args.only or i["number"] in args.only]
+    if args.max:
+        issues = issues[: args.max]
     stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
     out_dir = Path("runs") / stamp
     out_dir.mkdir(parents=True, exist_ok=True)
