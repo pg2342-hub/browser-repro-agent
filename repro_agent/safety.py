@@ -20,7 +20,11 @@ NOT_A_TARGET = (
     "imgur.com", "youtube.com", "youtu.be", "discord.gg", "discord.com",
     "x.com", "twitter.com", "chromium.org", "googlesource.com", "w3.org",
     "mozilla.org", "nodejs.org", "python.org", "openai.com", "anthropic.com",
+    "sslip.io", "nip.io", "localtest.me", "registry.npmjs.org", "amazonaws.com",
+    "aliyuncs.com", "deepseek.com", "googleapis.com", "google-analytics.com",
+    "googletagmanager.com", "circleci.com",
 )
+RESERVED_TLDS = (".test", ".example", ".invalid", ".localhost", ".local", ".internal")
 
 
 def target_hosts(text: str) -> list[str]:
@@ -32,6 +36,8 @@ def target_hosts(text: str) -> list[str]:
         except ValueError:  # malformed URL in free text (e.g. stray brackets)
             continue
         if not host or "." not in host or _is_ip(host):
+            continue
+        if host.endswith(RESERVED_TLDS) or host.startswith("api."):
             continue
         if any(host == b or host.endswith("." + b) for b in NOT_A_TARGET):
             continue
@@ -51,7 +57,7 @@ def allowlist_for(hosts: list[str]) -> list[str]:
             if len(parts[-1]) == 2 and len(parts) >= 3 and parts[-2] in {"co", "com", "org", "net", "ac", "gov"}:
                 root = ".".join(parts[-3:])
             out.add(root)
-            out.add("_." + root)
+            out.add("*." + root)
     return sorted(out)
 
 

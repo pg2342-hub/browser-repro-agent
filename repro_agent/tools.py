@@ -93,7 +93,10 @@ class ToolBox:
         if name == "launch_browser":
             if self.browser_id:
                 return _j({"error": "a browser is already open", "browser_id": self.browser_id}), True
-            out = self.ops.launch(self.allowed_hosts, headless=bool(args.get("headless", True)))
+            try:
+                out = self.ops.launch(self.allowed_hosts, headless=bool(args.get("headless", True)))
+            except Exception as exc:
+                out = {"ok": False, "error": f"launch failed: {exc}"[:600]}
             if out.get("ok"):
                 self.browser_id = out["browser_id"]
             return _j(out), not out.get("ok")

@@ -47,12 +47,15 @@ class KernelOps:
         if not hosts:
             return {"ok": False, "error": "no allowed hosts: the issue names no public site"}
         t0 = time.time()
-        resp = self.client.browsers.create(
-            headless=headless,
-            timeout_seconds=300,
-            network={"allowed_hosts": hosts},
-            tags={"purpose": "issue-repro"},
-        )
+        try:
+            resp = self._create(hosts, headless)
+        except Exception as exc:
+            # Fall back to exact hosts if the wildcard form is rejected by the API.
+            exact = [h for h in hosts if not h.startswith(("*.", "_."))]
+            if "allowed_hosts" not in str(exc) or exact == hosts:
+                raise
+            hosts = exact
+            resp = self._create(hosts, headless)
         sess = BrowserSession(resp.session_id, headless, hosts)
         self.sessions[resp.session_id] = sess
         return {
@@ -62,6 +65,13 @@ class KernelOps:
             "allowed_hosts": hosts,
             "launch_ms": round((time.time() - t0) * 1000),
         }
+
+    def _create(self, hosts: list[str], headless: bool):
+        return self.client.browsers.create(
+            headless=headless,
+            timeout_seconds=300,
+            network={"allowed_hosts": hosts},
+        )
 
     def run(self, browser_id: str, code: str, timeout_sec: int = 45) -> dict:
         sess = self.sessions.get(browser_id)

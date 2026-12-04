@@ -9,12 +9,15 @@ class TargetHosts(unittest.TestCase):
                 "see https://github.com/x/y/issues/1 and https://playwright.dev/docs/api")
         self.assertEqual(target_hosts(text), ["www.zillow.com"])
 
+    def test_skips_reserved_and_api_hosts(self):
+        self.assertEqual(target_hosts("https://good.test/x https://api.site.com/v1 https://top.example/"), [])
+
     def test_dedupes_and_strips_punctuation(self):
         self.assertEqual(target_hosts("go to https://shop.example.net/a, then https://shop.example.net/b."),
                          ["shop.example.net"])
 
     def test_allowlist_adds_parent_and_wildcard(self):
-        self.assertEqual(allowlist_for(["www.bbc.co.uk"]), ["_.bbc.co.uk", "bbc.co.uk", "www.bbc.co.uk"])
+        self.assertEqual(allowlist_for(["www.bbc.co.uk"]), ["*.bbc.co.uk", "bbc.co.uk", "www.bbc.co.uk"])
 
 
 class CheckCode(unittest.TestCase):

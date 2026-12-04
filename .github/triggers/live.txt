@@ -1,1 +1,1 @@
-collect=yes limit=24 max=2 try=3
+collect=yes limit=24 max=2 try=4
