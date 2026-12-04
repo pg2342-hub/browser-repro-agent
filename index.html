@@ -1,0 +1,899 @@
+<!doctype html><html lang="en"><head>
+<!-- demo-chrome --><meta name="theme-color" content="#ffffff"><link rel="icon" href="https://pranavgudise.dev/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="https://pranavgudise.dev/kit/demo.css"><!-- /demo-chrome -->
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser issue repro agent</title>
+<meta name="description" content="An agent reproduced 15 of 24 real browser-automation bug reports on locked-down cloud browsers and verified a working fix for 15.">
+<style>
+/* Shared demo layout, copied from the approved pilots. Keep it; add page-specific rules below it. */
+
+.head{padding:8px 0 0}
+.head h1{margin:40px 0 14px}
+.head .lead{max-width:38em}
+/* verdict: the same 25 cases under the same gate, one square per case */
+.verdict{margin:36px 0 0;border:1px solid var(--rule);border-radius:16px;background:#f7f7f5;overflow:hidden}
+.vhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px;padding:18px 24px;border-bottom:1px solid var(--rule)}
+.vhead h2{all:unset;font:300 22px/1.2 var(--serif)}
+.vhead p{margin:0;color:var(--ink-2);font-size:15px}
+.vhead p b{color:var(--ink)}
+.vrow,.arow{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 7.5em 5.5em;align-items:center;gap:20px;padding:22px 24px}
+.vrow+.vrow{border-top:1px solid var(--rule-soft)}
+.vwho b,.awho b{display:block;font:300 20px/1.2 var(--serif)}
+.vwho span,.awho span{display:block;color:var(--ink-2);font-size:14px;line-height:1.4;margin-top:4px}
+.strip{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:4px}
+.cell{display:block;aspect-ratio:1;border-radius:4px;border:1.5px solid transparent;transition:transform .2s var(--ease),box-shadow .2s}
+.cell.pass{background:var(--green)}
+.cell.fail{background:var(--paper);border-color:var(--ink)}
+.cell.crit{background:var(--ink)}
+.cell:hover,.cell:focus-visible,.cell.lit{transform:translateY(-3px);box-shadow:0 6px 12px -6px rgb(27 26 23/.5)}
+.vscore b{font:300 44px/1 var(--serif)}
+.vscore span{display:block;color:var(--ink-2);font-size:13px;line-height:1.35;margin-top:4px}
+.gate{justify-self:end;display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 14px;border-radius:999px;font:500 13px/1 var(--mono);letter-spacing:.06em}
+.gate.go{background:var(--green-wash);color:var(--green)}
+.gate.nogo{background:var(--ink);color:var(--paper)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;padding:14px 24px;border-top:1px solid var(--rule);color:var(--ink-2);font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend i{width:12px;height:12px;border-radius:3px;border:1.5px solid transparent}
+.legend .pass{background:var(--green)}.legend .fail{border-color:var(--ink)}.legend .crit{background:var(--ink)}
+/* page body: content and a side column */
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:56px;align-items:start;margin-top:8px}
+.side{position:sticky;top:24px;margin-top:64px;display:grid;gap:22px;font-size:14px;color:var(--ink-2)}
+.side h3{margin:0 0 6px;font:500 13px/1.3 var(--sans);color:var(--ink)}
+.side p{margin:0}
+.side nav a{display:block;padding:5px 0;color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--rule-soft)}
+.side nav a:hover{color:var(--ink)}
+.side pre{font-size:12px;margin:6px 0 0}
+.point{font-size:17px;max-width:40em;margin:0}
+.point b{font-weight:500}
+.seg{display:flex;width:fit-content;max-width:100%;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--rule);border-radius:999px;margin:0 0 16px;background:#f7f7f5}
+.seg button{min-height:34px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font:500 14px/1 var(--sans);cursor:pointer}
+.seg button span{font-weight:400;opacity:.8}
+.seg button[aria-checked=true]{background:var(--ink);color:var(--paper)}
+.n{font-family:var(--mono);font-size:13px}
+.tag{font:400 12px/1 var(--mono);border:1px solid var(--rule);border-radius:999px;padding:4px 8px;white-space:nowrap}
+.tx{max-width:340px}.ch{font-size:13px;color:var(--ink-2);margin-top:4px}
+.v{white-space:nowrap;font-weight:500}
+.v.ok{color:var(--green)}
+.v.bad{white-space:normal;color:var(--ink)}
+.v.bad.crit::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--ink);margin-right:6px;vertical-align:1px}
+.why{font-weight:400;font-size:13px;color:var(--ink-2);margin-top:4px;max-width:240px}
+#cases tr.lit td{background:var(--green-wash)}
+#cases tr{scroll-margin-top:24px}
+.abl{border:1px solid var(--rule);border-radius:16px;background:#f7f7f5;overflow:hidden}
+.arow{grid-template-columns:minmax(0,13em) minmax(0,1fr) 6.5em}
+.arow+.arow{border-top:1px solid var(--rule-soft)}
+.ascore{font:400 15px/1 var(--sans);color:var(--ink-2)}
+.ascore b{font:300 30px/1 var(--serif);color:var(--ink)}
+.ascore span{display:block;font-size:13px;margin-top:4px}
+.note{color:var(--ink-2);font-size:15px;max-width:44em;margin-top:14px}
+.rule{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rule div{border:1px solid var(--rule);border-radius:16px;padding:20px 22px;background:#f7f7f5}
+.rule div:last-child{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.rule h3{margin:0 0 6px;font:300 22px/1.2 var(--serif)}
+.rule p{margin:0 0 10px;font-size:15px;opacity:.85}
+.rule ul{margin:0;font-size:15px}
+.rule div:last-child li::marker{color:rgb(244 242 236/.6)}
+.sev{font:500 12px/1 var(--mono);padding:4px 8px;border-radius:999px;border:1px solid var(--rule)}
+.sev-critical{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.sev-low{color:var(--ink-2)}
+@media (max-width:1000px){
+ .layout{grid-template-columns:minmax(0,1fr);gap:0}
+ .side{position:static;margin-top:48px;order:2}
+ .vrow{grid-template-columns:minmax(0,1fr) auto;gap:14px 16px}
+ .vrow .strip{grid-column:1/-1;grid-row:2}
+ .vscore{grid-row:3}.vrow .gate{grid-row:3}
+ .arow{grid-template-columns:minmax(0,1fr) auto;gap:12px 16px}
+ .arow .strip{grid-column:1/-1;grid-row:2}
+ .ascore{grid-column:2;grid-row:1}
+ .rule{grid-template-columns:1fr}
+}
+@media (max-width:640px){.vrow,.arow{padding:18px}.vhead{padding:16px 18px}.strip{gap:3px}.tx{max-width:none}}
+@media (prefers-reduced-motion:reduce){.cell{transition:none}}
+
+
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:20px 24px}
+.tile{all:unset;cursor:pointer;display:grid;gap:6px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--rule);background:var(--paper);min-height:96px;align-content:start}
+.tile:focus-visible,.tile[aria-current=true]{box-shadow:0 0 0 2px var(--ink)}
+.tile .tr{font:400 12px/1 var(--mono);color:var(--ink-2)}
+.tile .tt{font-size:14px;line-height:1.35}
+.tile .tc{font:500 12px/1.2 var(--mono)}
+.o-fixed{background:var(--green-wash);border-color:var(--green)}
+.o-fixed .tc{color:var(--green-deep)}
+.o-repro{border-color:var(--ink)}
+.o-outside{background:repeating-linear-gradient(135deg,var(--paper) 0 6px,#ecebe7 6px 8px);border-color:var(--ink-2)}
+.o-no{color:var(--ink-2)}
+.tile[hidden]{display:none}
+.sumbar{display:flex;flex-wrap:wrap;gap:8px 18px;padding:14px 24px;border-top:1px solid var(--rule);font-size:14px}
+.sb{display:inline-flex;gap:6px;align-items:baseline;padding:4px 10px;border-radius:999px;border:1.5px solid var(--rule)}
+.sb b{font:300 20px/1 var(--serif)}
+.detwrap{padding:0 24px 22px}
+.det{border-top:1px solid var(--rule);padding-top:18px}
+.det h3{font:300 24px/1.25 var(--serif);margin:6px 0 14px}
+.det h4{font:500 13px/1.3 var(--sans);margin:18px 0 6px}
+.det pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;max-height:320px;overflow:auto}
+.det blockquote{margin:0;padding:12px 16px;border:1px solid var(--rule);border-radius:12px;background:var(--paper);font-size:15px}
+.dm{font-size:13px;color:var(--ink-2);margin:0}
+.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.dg .k{display:block;font:400 12px/1.2 var(--mono);color:var(--ink-2)}
+.dg b{font:300 19px/1.3 var(--serif)}
+.funnel{width:100%;max-width:640px;height:auto;margin:8px 0 0}
+.funnel .fl{font:400 14px var(--sans);fill:var(--ink)}
+.funnel .fn{font:300 20px var(--serif);fill:var(--ink);font-variant-numeric:tabular-nums}
+.signals li{margin:0 0 10px;font-size:15px}
+</style></head><body>
+<!-- demo-chrome --><header class="demo-top"><a class="demo-brand" href="https://pranavgudise.dev/"><svg class="demo-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><g class="n"><path class="f" d="M15.5 8.5 L 13.4 13.4 L 8.5 15.5 L 10.6 10.6 Z"/></g><circle class="p" cx="12" cy="12" r=".7"/></svg><span>Pranav Gudise</span></a><a class="pill" href="https://github.com/pg2342-hub/browser-repro-agent">Code on GitHub</a></header><!-- /demo-chrome -->
+<main>
+<div class="head">
+<h1>Browser issue repro agent</h1>
+<p class="lead">An agent that takes a real bug report about a browser automation, reproduces it on a cloud browser locked to the sites the report names, names the cause, and counts a fix as verified only when the corrected script runs clean. The same tools ship as an MCP server for a support engineer's own assistant.</p>
+</div>
+
+<section class="verdict" aria-labelledby="board-h">
+  <div class="vhead"><h2 id="board-h">24 real issues from public browser-automation repos</h2><p>A script counts as verified only when <b>that exact code ran clean in the same browser</b></p></div>
+  <div class="sumbar"><span class="sb o-fixed"><b>15</b> working script verified</span> <span class="sb o-outside"><b>0</b> outside the script</span> <span class="sb o-repro"><b>0</b> reproduced</span> <span class="sb o-no"><b>9</b> not reproduced</span></div>
+  <div class="board" id="board"><button type="button" class="tile o-fixed" data-i="1" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 3810: Working script verified"><span class="tr">browser-use #3810</span><span class="tt">Interaction Issue: Agent unable to click elements inside Shadow DOM</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="2" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 1913: Working script verified"><span class="tr">browser-use #1913</span><span class="tt">Bug: Downloads are not saved</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="3" data-cause="selector_or_timing" aria-label="browser-use/browser-use issue 3972: Working script verified"><span class="tr">browser-use #3972</span><span class="tt">When it reaches a page it does not wait to load all the content and he</span><span class="tc">Selector or timing</span></button><button type="button" class="tile o-fixed" data-i="4" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 2951: Working script verified"><span class="tr">browser-use #2951</span><span class="tt">Interaction Issue: errors while interacting with JavaScript Dialogs</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="5" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 3716: Working script verified"><span class="tr">browser-use #3716</span><span class="tt">Interaction Issue: agent fails to index SPA Vue application elements</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="6" data-cause="selector_or_timing" aria-label="browser-use/browser-use issue 4306: Working script verified"><span class="tr">browser-use #4306</span><span class="tt">Agent stops at menu page without attempting to click visible menu cate</span><span class="tc">Selector or timing</span></button><button type="button" class="tile o-fixed" data-i="7" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 3459: Working script verified"><span class="tr">browser-use #3459</span><span class="tt">Click event handler deadlocks on print preview/PDF save dialog trigger</span><span class="tc">Library bug</span></button><button type="button" class="tile o-no" data-i="8" data-cause="framework_or_library_bug" aria-label="microsoft/playwright issue 40499: Not reproduced"><span class="tr">microsoft #40499</span><span class="tt">[Bug]: CSS not saved in trace when using Firefox</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="9" data-cause="framework_or_library_bug" aria-label="microsoft/playwright issue 43483: Working script verified"><span class="tr">microsoft #43483</span><span class="tt">[Bug]: fill() on a paragraph inside a contenteditable body in an ifram</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="10" data-cause="user_code_error" aria-label="microsoft/playwright issue 38699: Working script verified"><span class="tr">microsoft #38699</span><span class="tt">[Bug]: elementHandle.screenshot() captures only viewport, not full scr</span><span class="tc">Error in the user&#x27;s script</span></button><button type="button" class="tile o-no" data-i="11" data-cause="framework_or_library_bug" aria-label="microsoft/playwright issue 42986: Not reproduced"><span class="tr">microsoft #42986</span><span class="tt">[Bug]: Linux WebKit screenshot hangs on document.fonts.ready in 1.63.0</span><span class="tc">Library bug</span></button><button type="button" class="tile o-no" data-i="12" data-cause="browser_env_difference" aria-label="microsoft/playwright issue 38426: Not reproduced"><span class="tr">microsoft #38426</span><span class="tt">[Bug]:  Bilibili Video Fails to Play with &quot;HTML5 Player Not Supported&quot;</span><span class="tc">Browser environment</span></button><button type="button" class="tile o-fixed" data-i="13" data-cause="user_code_error" aria-label="microsoft/playwright-python issue 3081: Working script verified"><span class="tr">microsoft #3081</span><span class="tt">[Bug]: Page.goto throws &quot;Download is starting&quot; error when navigating t</span><span class="tc">Error in the user&#x27;s script</span></button><button type="button" class="tile o-no" data-i="14" data-cause="not_enough_info" aria-label="puppeteer/puppeteer issue 14061: Not reproduced"><span class="tr">puppeteer #14061</span><span class="tt">[Bug]: Page fails to load unless timeout set to very high value</span><span class="tc">Not enough to go on</span></button><button type="button" class="tile o-fixed" data-i="15" data-cause="selector_or_timing" aria-label="puppeteer/puppeteer issue 13807: Working script verified"><span class="tr">puppeteer #13807</span><span class="tt">[Bug]: https://pptr.dev/guides/getting-started script no longer works</span><span class="tc">Selector or timing</span></button><button type="button" class="tile o-fixed" data-i="16" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 3386: Working script verified"><span class="tr">browser-use #3386</span><span class="tt">Interaction Issue: Attempt to click invisible links within elements ma</span><span class="tc">Library bug</span></button><button type="button" class="tile o-no" data-i="17" data-cause="not_enough_info" aria-label="browser-use/browser-use issue 1697: Not reproduced"><span class="tr">browser-use #1697</span><span class="tt">Notion pages and other websites show blank content when opened via bro</span><span class="tc">Not enough to go on</span></button><button type="button" class="tile o-no" data-i="18" data-cause="page_changed_since_report" aria-label="browser-use/browser-use issue 2867: Not reproduced"><span class="tr">browser-use #2867</span><span class="tt">Interaction Issues: Cannot select item from drop down</span><span class="tc">Page changed since report</span></button><button type="button" class="tile o-fixed" data-i="19" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 3075: Working script verified"><span class="tr">browser-use #3075</span><span class="tt">Unable to Automate Search Form on Website</span><span class="tc">Library bug</span></button><button type="button" class="tile o-no" data-i="20" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 2336: Not reproduced"><span class="tr">browser-use #2336</span><span class="tt">browser-use 0.4.5 does not detect deeply nested &quot;Order Now&quot; button ins</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="21" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 3187: Working script verified"><span class="tr">browser-use #3187</span><span class="tt">Interaction Issue: Agent fails to scroll sidebar in multi-scrollable p</span><span class="tc">Library bug</span></button><button type="button" class="tile o-no" data-i="22" data-cause="framework_or_library_bug" aria-label="microsoft/playwright issue 42417: Not reproduced"><span class="tr">microsoft #42417</span><span class="tt">[Bug]: Firefox never reports domcontentloaded for a document produced </span><span class="tc">Library bug</span></button><button type="button" class="tile o-no" data-i="23" data-cause="framework_or_library_bug" aria-label="microsoft/playwright issue 35760: Not reproduced"><span class="tr">microsoft #35760</span><span class="tt">[Bug] Error when saving storageState (with IndexedDB)</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="24" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 2339: Working script verified"><span class="tr">browser-use #2339</span><span class="tt">Unable to recognize and interact with HTML5 &lt;canvas&gt;</span><span class="tc">Library bug</span></button></div>
+  <div class="legend"><span><i class="pass"></i>Working script verified</span><span><i class="fail"></i>Reproduced, no verified script</span><span><i style="background:repeating-linear-gradient(135deg,#fff 0 3px,#bbb 3px 4px);border-color:#888"></i>Outside the script</span><span><i style="border-color:var(--rule)"></i>Not reproduced</span><span>Select a tile to read the repro, evidence and drafted reply.</span></div>
+  <div class="detwrap"><article class="det" id="d1" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/3810">browser-use/browser-use #3810</a> · opened 2025-12-24 · closed · hosts: www.htmlelements.com</p>
+<h3>Interaction Issue: Agent unable to click elements inside Shadow DOM</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.09</b></div></div>
+<h4>What the browser showed</h4><p>The menu lives inside an iframe (index.htm), inside an open shadow root on &lt;smart-ui-menu&gt;. A plain document.querySelectorAll inside the frame finds 0 menu items, so selectors that don&#x27;t go into shadow roots miss &quot;View&quot;. Playwright frame locators do go into shadow roots: they found the items, the click on &quot;View&quot; opened its submenu, and the submenu items were visible.</p>
+<h4>Evidence</h4><pre class="ev">Repro: status 200, frames [&quot;…/shadow-dom/&quot;, &quot;…/shadow-dom/index.htm&quot;], hostPresent: true, shadowOpen: true, lightDomViewCount: 0, shadowLabels [&quot;File&quot;,&quot;Open Containing Folder&quot;,&quot;Edit&quot;,&quot;View&quot;,&quot;Encoding&quot;], pwCount: 5, click: &quot;ok&quot;, openAfter: [&quot;View&quot;]. Fix run: expanded: true, subVisible: true, subLabels [&quot;Solution Explorer&quot;,&quot;Team Explorer&quot;,&quot;Server Explorer&quot;]. I did not run browser-use 0.11.2 itself, so the agent&#x27;s own failure wasn&#x27;t reproduced directly.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://www.htmlelements.com/demos/menu/shadow-dom/&#x27;, {waitUntil:&#x27;load&#x27;});
+const fr = page.frames().find(f=&gt;f.url().includes(&#x27;index.htm&#x27;));
+await fr.waitForTimeout(2000);
+return { lightDomCount: await fr.evaluate(()=&gt;document.querySelectorAll(&#x27;smart-menu-items-group&#x27;).length), shadowOpen: await fr.evaluate(()=&gt;!!document.querySelector(&#x27;smart-ui-menu&#x27;)?.shadowRoot) };</code></pre>
+<h4>Script that ran clean</h4><pre><code>await page.goto(&#x27;https://www.htmlelements.com/demos/menu/shadow-dom/&#x27;, {waitUntil:&#x27;load&#x27;, timeout:45000});
+const fr = page.frameLocator(&#x27;iframe.demo-frame&#x27;);
+// Playwright CSS/text locators pierce open shadow roots; scope to the iframe first
+const view = fr.locator(&#x27;smart-ui-menu smart-menu-items-group[label=&quot;View&quot;]&#x27;).first();
+await view.waitFor({state:&#x27;visible&#x27;, timeout:15000});
+await view.click();
+await page.waitForTimeout(800);
+const expanded = await view.evaluate(g =&gt; g.hasAttribute(&#x27;expanded&#x27;) || g.getAttribute(&#x27;aria-expanded&#x27;) === &#x27;true&#x27;);
+const subVisible = await fr.locator(&#x27;smart-menu-items-group[label=&quot;View&quot;] smart-menu-item&#x27;).first().isVisible().catch(()=&gt;false);
+const subLabels = await fr.locator(&#x27;smart-menu-items-group[label=&quot;View&quot;] &gt; * smart-menu-item, smart-menu-items-group[label=&quot;View&quot;] smart-menu-item&#x27;).evaluateAll(els =&gt; els.slice(0,6).map(e =&gt; e.getAttribute(&#x27;label&#x27;) || e.textContent.trim().slice(0,20)));
+return { expanded, subVisible, subLabels };</code></pre><p>First select the demo iframe, then use a Playwright locator, which goes into open shadow roots: frameLocator(&#x27;iframe.demo-frame&#x27;).locator(&#x27;smart-menu-items-group[label=&quot;View&quot;]&#x27;).click(). That opens the View submenu. A plain document.querySelector finds 0 elements there.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I reproduced the selector side of this. The &quot;View&quot; item is two levels deep: inside the `iframe.demo-frame` (index.htm), then inside an open shadow root on `&lt;smart-ui-menu&gt;`. A plain `document.querySelectorAll` in that frame finds 0 menu items.
+
+Plain Playwright handles it: `page.frameLocator(&#x27;iframe.demo-frame&#x27;).locator(&#x27;smart-menu-items-group[label=&quot;View&quot;]&#x27;).click()` opened the submenu (expanded: true; Solution Explorer, Team Explorer and Server Explorer visible).
+
+I didn&#x27;t run browser-use 0.11.2 itself, so I can&#x27;t say exactly where the agent fails. Likely it doesn&#x27;t index or click elements that sit inside a shadow root within an iframe. For now, a custom action that uses frame + shadow-piercing locators works. Please also try the latest browser-use, which may have improved iframe/shadow DOM handling.</blockquote>
+<h4>Product signal</h4><p>Add a docs recipe and an agent-level fallback for elements inside a shadow root within an iframe, using Playwright frameLocator plus locators that go into shadow roots, since agents that query the DOM themselves miss these elements.</p>
+</article><article class="det" id="d2" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/1913">browser-use/browser-use #1913</a> · opened 2025-06-05 · closed · hosts: file-examples.com</p>
+<h3>Bug: Downloads are not saved</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>5</b></div><div><span class="k">Model cost</span><b>$0.15</b></div></div>
+<h4>What the browser showed</h4><p>Clicking the 100kB DOC link fires a Playwright download event (suggested name file-sample_100kB.doc), but nothing saves the file to a real path. In our cloud VM the native download was also canceled. The same bytes can be fetched without trouble through the context request API.</p>
+<h4>Evidence</h4><pre class="ev">Page loads: status 200, title &quot;Sample .doc and .docx download | File Examples Download&quot;, link href https://file-examples.com/wp-content/storage/2017/02/file-sample_100kB.doc. That href returns an HTML interstitial (&quot;ctype&quot;:&quot;text/html; charset=UTF-8&quot;,&quot;bytes&quot;:1280,&quot;magic&quot;:&quot;3c 21 44 4f 43 54 59 50&quot;). It then triggers a download from &quot;https://file-examples.com/storage/feae6a1ffc6b128729cc983/2017/02/file-sample_100kB.doc&quot; with &quot;suggested&quot;:&quot;file-sample_100kB.doc&quot;. In our VM the native download ended with &quot;failure&quot;:&quot;canceled&quot;, and dl.path() threw &quot;download.path: canceled&quot;. That happened even in a fresh context with acceptDownloads:true. Fetching the download URL with page.request returned &quot;status&quot;:200,&quot;ctype&quot;:&quot;application/msword&quot;,&quot;bytes&quot;:100352,&quot;magic&quot;:&quot;d0 cf 11 e0 a1 b1 1a e1&quot;, which is a valid OLE .doc. Not tested: browser-use 0.2.5 itself. The diagnosis matches the reporter&#x27;s description (a temp file with no extension that gets deleted) and the thread comment that save_downloads_path works.</pre>
+<h4>Repro</h4><pre><code>const pageUrl=&#x27;https://file-examples.com/index.php/sample-documents-download/sample-doc-download/&#x27;;
+await page.goto(pageUrl,{waitUntil:&#x27;domcontentloaded&#x27;});
+const link=page.locator(&#x27;a[href$=&quot;file-sample_100kB.doc&quot;]&#x27;).first();
+const [dl]=await Promise.all([page.waitForEvent(&#x27;download&#x27;,{timeout:20000}),link.click()]);
+const r={suggested:dl.suggestedFilename(),dlUrl:dl.url(),failure:await dl.failure()};
+try{r.tempPath=await dl.path();}catch(e){r.pathErr=String(e).slice(0,200);}
+return r;</code></pre>
+<h4>Script that ran clean</h4><pre><code>const r = {};
+const pageUrl = &#x27;https://file-examples.com/index.php/sample-documents-download/sample-doc-download/&#x27;;
+await page.goto(pageUrl, {waitUntil:&#x27;domcontentloaded&#x27;});
+const link = page.locator(&#x27;a[href$=&quot;file-sample_100kB.doc&quot;]&#x27;).first();
+const [dl] = await Promise.all([page.waitForEvent(&#x27;download&#x27;, {timeout:20000}), link.click()]);
+const url = dl.url();
+r.dlUrl = url; r.dlFailure = await dl.failure();
+const res = await page.request.get(url, { headers: { Referer: page.url() } });
+const body = await res.body();
+r.status = res.status(); r.ctype = res.headers()[&#x27;content-type&#x27;]; r.cdisp = res.headers()[&#x27;content-disposition&#x27;] || null;
+r.bytes = body.length;
+r.magic = Array.from(body.slice(0,8)).map(b=&gt;b.toString(16).padStart(2,&#x27;0&#x27;)).join(&#x27; &#x27;);
+return r;</code></pre><p>Playwright puts each download in a temp file with a random name and deletes it when the context closes, unless something calls download.saveAs(). In browser-use 0.2.5, setting downloads_dir doesn&#x27;t make it save the file. Setting save_downloads_path does (confirmed by a commenter on the issue). If the native download is unreliable, a fallback is to read the URL from the download event and fetch it with context.request. That fallback returned the valid 100,352-byte .doc in our run.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I could reproduce part of this. Playwright saves each download as a temp file with a random name (your file with no extension) and deletes it when the browser closes, unless something calls `download.saveAs()`. In browser-use 0.2.5, setting `downloads_dir` doesn&#x27;t trigger that save. Set `save_downloads_path=&quot;~/.config/browseruse/downloads&quot;` in BrowserProfile instead, as @helingai found, or upgrade. I didn&#x27;t run 0.2.5 itself. Also, on this site the link first opens an HTML page, which then starts the real download from `/storage/&lt;token&gt;/file-sample_100kB.doc`. If the native download gets canceled, read the URL from the download event and fetch it with `context.request.get(url)`. That returned the valid 100,352-byte .doc in our test.</blockquote>
+<h4>Product signal</h4><p>Make one downloads setting both accept and save downloads, and log the saved file path (or a warning that the file is only temporary) after every download event, so a stray temp-file name can&#x27;t pass as success.</p>
+</article><article class="det" id="d3" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/3972">browser-use/browser-use #3972</a> · opened 2026-01-29 · closed · hosts: salesdiary.hdfclife.com</p>
+<h3>When it reaches a page it does not wait to load all the content and hence it result in the retrivel of false/null</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Selector or timing</b></div><div><span class="k">Confidence</span><b>high</b></div><div><span class="k">Browser runs</span><b>3</b></div><div><span class="k">Model cost</span><b>$0.13</b></div></div>
+<h4>What the browser showed</h4><p>The page responds with HTTP 200 and DOMContentLoaded fires in about 1.7s. At that point only the footer is on screen and there are no form controls. The calculator inputs are created by 5s but stay hidden (display:none) until somewhere between about 10.7s and 20s after navigation. The 5s wait plus scroll plus 3s wait in the user&#x27;s prompt (about 8s total) is not long enough.</p>
+<h4>Evidence</h4><pre class="ev">Repro run 1: atDCL {ms:1735, inputs:0, visibleControls:0, textHead:&quot;Sales Diary Partner Portal\nCopyright © HDFC Life.2026...&quot;}; at5s {inputs:159, selects:38, visibleControls:0}; at12s {inputs:200, visibleControls:0, textLen:354}. Repro run 2 (after a further scroll and 8s wait, about 20s in): hiddenChain [{id:&quot;div_suitability_matrix_nbJourney&quot;, display:&quot;none&quot;}], total 299 controls, visible 30, innerText &quot;My Quote\nPredefined Combo\n \nProduct Category\nInvestment\nProtection...&quot;. Fix run: waiting until the text &#x27;Product Category&#x27; is visible resolved at readyMs 10716, visibleControls 32, text including &quot;DOB*\nGender*\nMale\nFemale&quot;. No login wall; header shows &quot;(ANONYMOUS)&quot;.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://salesdiary.hdfclife.com/TEBTParPortal/portal.do?_pageid=sec_calculatorPage&amp;_portalid=sec&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;});
+const snap = () =&gt; page.evaluate(() =&gt; ({inputs: document.querySelectorAll(&#x27;input:not([type=hidden])&#x27;).length, visibleControls: [...document.querySelectorAll(&#x27;input:not([type=hidden]),select,button&#x27;)].filter(e=&gt;e.offsetParent!==null).length}));
+const a = await snap(); await page.waitForTimeout(5000); const b = await snap(); await page.waitForTimeout(7000); const c = await snap();
+return {a,b,c};</code></pre>
+<h4>Script that ran clean</h4><pre><code>const t0 = Date.now();
+const resp = await page.goto(&#x27;https://salesdiary.hdfclife.com/TEBTParPortal/portal.do?_pageid=sec_calculatorPage&amp;_portalid=sec&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;, timeout:45000});
+// Wait for the actual calculator UI, not a fixed timer or network idle
+await page.getByText(&#x27;Product Category&#x27;, {exact:false}).first().waitFor({state:&#x27;visible&#x27;, timeout:60000});
+const readyMs = Date.now()-t0;
+const info = await page.evaluate(() =&gt; {
+  const vis = [...document.querySelectorAll(&#x27;input:not([type=hidden]),select,button&#x27;)].filter(e=&gt;e.offsetParent!==null);
+  return {visibleControls: vis.length, text: document.body.innerText.slice(0,400)};
+});
+const protection = await page.getByText(&#x27;Protection&#x27;, {exact:true}).first().isVisible().catch(()=&gt;false);
+return {status: resp.status(), readyMs, protectionVisible: protection, ...info};</code></pre><p>Don&#x27;t use a fixed delay or network idle. Wait until the calculator UI is visible, using the &#x27;Product Category&#x27; text as the signal, with a timeout of up to 60s. In our runs it appeared after 10.7s in one load and roughly 20s in another. Only start interacting after that.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I reproduced this. The page returns 200 quickly, but the calculator form is hidden for a while. The inputs exist by 5s but stay inside `#div_suitability_matrix_nbJourney` with display:none. At 12s there were still 0 visible controls. The form (&quot;Product Category&quot;, DOB, Gender) became visible at 10.7s on one load and only around 20s on another. Your prompt&#x27;s 5s + scroll + 3s wait isn&#x27;t long enough, and browser-use doesn&#x27;t wait for this kind of late rendering on its own. What worked: wait until the text &quot;Product Category&quot; is visible, with a timeout of up to 60s, before doing anything else. In browser-use, start with a scripted wait on that condition, or tell the agent to keep waiting until &quot;Product Category&quot; shows up. A fixed 8s wait will fail on slower loads.</blockquote>
+<h4>Product signal</h4><p>Let users give the agent a &quot;ready&quot; condition (a selector or text that must be visible) that the DOM capture step waits for, and document that minimum_wait_page_load_time doesn&#x27;t affect DOM capture.</p>
+</article><article class="det" id="d4" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/2951">browser-use/browser-use #2951</a> · opened 2025-09-04 · closed · hosts: testpages.herokuapp.com</p>
+<h3>Interaction Issue: errors while interacting with JavaScript Dialogs</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>3</b></div><div><span class="k">Model cost</span><b>$0.12</b></div></div>
+<h4>What the browser showed</h4><p>Couldn&#x27;t load the reported page. testpages.herokuapp.com now returns a 301 redirect to testpages.eviltester.com, which this sandbox doesn&#x27;t allow (403 &quot;blocked by network policy&quot;). In the repro run, a dialog listener that never accepted or dismissed made the click hang: &quot;locator.click: Timeout 5000ms exceeded&quot;. That run hit the blocked page, so it doesn&#x27;t show what triggered the timeout. On a local copy of the page, accepting the dialog inside the listener let all three dialogs complete in 38–142 ms.</p>
+<h4>Evidence</h4><pre class="ev">Redirect chain: {&quot;url&quot;:&quot;https://testpages.herokuapp.com/styled/alerts/alert-test.html&quot;,&quot;status&quot;:301,&quot;location&quot;:&quot;https://testpages.eviltester.com/styled/alerts/alert-test.html&quot;} -&gt; {&quot;status&quot;:403} title &quot;blocked by network policy&quot;. Repro run: click &quot;error: locator.click: Timeout 5000ms exceeded.&quot;, buttons: []. Local copy of the page with a listener that accepts each dialog: dialogs [{alert &quot;I am an alert box!&quot;},{confirm &quot;I am a confirm alert&quot;},{prompt &quot;I prompt you&quot;}], confirmResult &quot;true&quot;, promptResult &quot;hello&quot;, timings {alertexamples:142, confirmexample:38, promptexample:55}. The user&#x27;s log shows the browser-use dialog handler failing: &quot;Error in event handler for Page.javascriptDialogOpening&quot; followed by &quot;on_ClickElementEvent ... TIMEOUT HERE&quot;. The maintainer says this is fixed in 0.7.3.</pre>
+<h4>Repro</h4><pre><code>const chain = [];
+page.on(&#x27;response&#x27;, r =&gt; { if (r.request().isNavigationRequest()) chain.push({url: r.url(), status: r.status(), location: r.headers()[&#x27;location&#x27;] || null}); });
+await page.goto(&#x27;https://testpages.herokuapp.com/styled/alerts/alert-test.html&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;});
+page.once(&#x27;dialog&#x27;, d =&gt; {}); // listener that never accepts/dismisses
+let click; try { await page.locator(&#x27;#alertexamples&#x27;).click({timeout:5000}); click=&#x27;ok&#x27;; } catch(e) { click=e.message.split(&#x27;\n&#x27;)[0]; }
+return {chain, finalUrl: page.url(), title: await page.title(), click};</code></pre>
+<h4>Script that ran clean</h4><pre><code>// Local stand-in for the alert-test page (original host now 301s to testpages.eviltester.com, unreachable here)
+await page.setContent(`
+&lt;input type=button id=alertexamples value=&quot;Show alert box&quot; onclick=&quot;alert(&#x27;I am an alert box!&#x27;);document.getElementById(&#x27;a&#x27;).textContent=&#x27;You triggered and handled the alert dialog&#x27;&quot;&gt;
+&lt;input type=button id=confirmexample value=&quot;Show confirm box&quot; onclick=&quot;document.getElementById(&#x27;c&#x27;).textContent=String(confirm(&#x27;I am a confirm alert&#x27;))&quot;&gt;
+&lt;input type=button id=promptexample value=&quot;Show prompt box&quot; onclick=&quot;document.getElementById(&#x27;p&#x27;).textContent=String(prompt(&#x27;I prompt you&#x27;,&#x27;change me&#x27;))&quot;&gt;
+&lt;p id=a&gt;&lt;/p&gt;&lt;p id=c&gt;&lt;/p&gt;&lt;p id=pre&gt;&lt;/p&gt;&lt;p id=p&gt;&lt;/p&gt;`);
+const dialogs = [];
+page.on(&#x27;dialog&#x27;, async d =&gt; { dialogs.push({type: d.type(), message: d.message()}); if (d.type()===&#x27;prompt&#x27;) await d.accept(&#x27;hello&#x27;); else await d.accept(); });
+const timings = {};
+for (const id of [&#x27;alertexamples&#x27;,&#x27;confirmexample&#x27;,&#x27;promptexample&#x27;]) { const t=Date.now(); await page.click(&#x27;#&#x27;+id, {timeout:5000}); timings[id]=Date.now()-t; }
+return {dialogs, timings, alertResult: await page.textContent(&#x27;#a&#x27;), confirmResult: await page.textContent(&#x27;#c&#x27;), promptResult: await page.textContent(&#x27;#p&#x27;)};</code></pre><p>Upgrade to browser-use 0.7.3 or later, where the maintainer fixed the dialog-handler bug. Change the URL to https://testpages.eviltester.com/styled/alerts/alert-test.html, since the herokuapp URL now redirects there with a 301. In raw Playwright or CDP, every dialog has to be accepted or dismissed inside the dialog handler. If it isn&#x27;t, the click blocks.</p>
+<h4>Reply drafted for the issue</h4><blockquote>Your log shows browser-use&#x27;s own dialog handler failing (&quot;Error in event handler for Page.javascriptDialogOpening&quot;), which then hangs the click until the 15s timeout. This is a framework bug, and the maintainer says it&#x27;s fixed in 0.7.3, so please upgrade to 0.7.3 or later.
+
+The test URL has also moved. testpages.herokuapp.com now redirects (301) to testpages.eviltester.com/styled/alerts/alert-test.html. Our sandbox couldn&#x27;t reach the new host, so I didn&#x27;t re-run your task on the live page.
+
+On a local copy of the page, accepting each dialog inside the dialog handler let all three complete in under 150 ms. Confirm returned &quot;true&quot; and prompt returned &quot;hello&quot;. In raw Playwright, a listener that never accepts or dismisses a dialog makes the click hang.</blockquote>
+<h4>Product signal</h4><p>Add a docs section and a default browser policy for JavaScript dialogs (auto-accept/dismiss with logging, configurable per session) so a dialog can&#x27;t block input events and stall an agent step.</p>
+</article><article class="det" id="d5" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/3716">browser-use/browser-use #3716</a> · opened 2025-12-03 · closed · hosts: app.knowlex.be, errors.pydantic.dev</p>
+<h3>Interaction Issue: agent fails to index SPA Vue application elements</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.10</b></div></div>
+<h4>What the browser showed</h4><p>The &quot;Create an account&quot; control is an &lt;a&gt; with no href, so the accessibility tree reports it as plain text inside a paragraph, not as a link. It is visible, has cursor:pointer and tabIndex 0, and it is the topmost element at its center point. A direct Playwright click works. It swaps the view to &quot;Create a new Knowlex account&quot; without a URL change, which is why the agent&#x27;s guess of /register returned a 404.</p>
+<h4>Evidence</h4><pre class="ev">Repro: status 200, url https://app.knowlex.be/login, title &quot;Login - Knowlex&quot;. Anchor: {&quot;outer&quot;:&quot;&lt;a class=\&quot;button big blue\&quot;&gt; Create an account&lt;/a&gt;&quot;,&quot;hasHref&quot;:false,&quot;tabIndex&quot;:0,&quot;cursor&quot;:&quot;pointer&quot;,&quot;topAtCenter&quot;:&quot;A.button big blue&quot;,&quot;topIsAnchorOrChild&quot;:true}. ariaSnapshot: &quot;- paragraph: No account? Create an account&quot; (no link role). There is a full-viewport fixed background div: {&quot;pos&quot;:&quot;fixed&quot;,&quot;z&quot;:&quot;-1&quot;,&quot;rect&quot;:[0,0,785,513],&quot;pe&quot;:&quot;auto&quot;}. Fix run: after clicking, url still https://app.knowlex.be/login, headings [&quot;Create a new Knowlex account\n\nHave an account? Log in&quot;,&quot;or&quot;]. The reporter&#x27;s comment says setting paint_order_filtering=False solved it.</pre>
+<h4>Repro</h4><pre><code>const resp = await page.goto(&#x27;https://app.knowlex.be&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;, timeout:30000});
+await page.waitForTimeout(4000);
+const info = await page.evaluate(() =&gt; [...document.querySelectorAll(&#x27;a&#x27;)].filter(a =&gt; /create an account/i.test(a.textContent)).map(a =&gt; { const r=a.getBoundingClientRect(); const top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); return {hasHref:a.hasAttribute(&#x27;href&#x27;), tabIndex:a.tabIndex, cursor:getComputedStyle(a).cursor, topIsAnchor: a===top||a.contains(top)}; }));
+const snap = await page.locator(&#x27;p.sub&#x27;).ariaSnapshot();
+return {status: resp.status(), url: page.url(), info, snap};</code></pre>
+<h4>Script that ran clean</h4><pre><code>await page.goto(&#x27;https://app.knowlex.be&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;, timeout:30000});
+const btn = page.locator(&#x27;a.button&#x27;, {hasText: &#x27;Create an account&#x27;});
+await btn.waitFor({state:&#x27;visible&#x27;, timeout:15000});
+const before = page.url();
+await btn.click();
+await page.waitForTimeout(2000);
+const h = await page.locator(&#x27;h1, h2&#x27;).allInnerTexts();
+return {before, after: page.url(), title: await page.title(), headings: h.slice(0,4).map(s=&gt;s.trim().slice(0,80)), inputs: await page.locator(&#x27;input&#x27;).count()};</code></pre><p>The page and the element both work. The problem is browser-use 0.10.x DOM indexing: an &lt;a&gt; without href shows up as role generic and gets dropped from the clickable list. The full-viewport fixed background div (z-index -1) probably also makes paint-order filtering treat the anchor as covered, though I didn&#x27;t test browser-use itself. Workaround: Browser(paint_order_filtering=False), as the reporter confirmed. In scripted flows, click with a.button:has-text(&quot;Create an account&quot;). Note the register form opens in place on /login; there is no /register route.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I partly reproduced this. On /login, &quot;Create an account&quot; is `&lt;a class=&quot;button big blue&quot;&gt;` with no href. The accessibility tree reports it as plain text, not a link (`- paragraph: No account? Create an account`). It is the topmost element at its center point, and a direct click works: the view switches to &quot;Create a new Knowlex account&quot; and the URL stays /login. That&#x27;s why /register gave a 404.
+
+So the element isn&#x27;t hidden. browser-use&#x27;s indexing leaves it out, probably through paint-order filtering, which may count the full-screen fixed background div (z-index -1) as covering it. Your `paint_order_filtering=False` workaround matches that. Even better, give the element an `href` or `role=&quot;button&quot;`. I&#x27;m passing this on as an indexing bug. I didn&#x27;t test browser-use itself.</blockquote>
+<h4>Product signal</h4><p>Paint-order filtering should respect negative z-index layers, and elements with a pointer cursor and tabindex ≥ 0 should stay clickable even when their accessibility role is generic. The docs should also list paint_order_filtering=False as a troubleshooting step.</p>
+</article><article class="det" id="d6" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/4306">browser-use/browser-use #4306</a> · opened 2026-03-09 · closed · hosts: www.panerabread.com</p>
+<h3>Agent stops at menu page without attempting to click visible menu categories (SPA/Shadow DOM)</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Selector or timing</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.09</b></div></div>
+<h4>What the browser showed</h4><p>At domcontentloaded the menu page DOM is literally empty (0 links, 0 buttons, body text length 0). About 2–8 seconds later the SPA has hydrated and the categories are ordinary light-DOM links. If you read the DOM before hydration, you see the &quot;DOM is completely empty&quot; state the agent reported.</p>
+<h4>Evidence</h4><pre class="ev">Repro on /en-us/menu.html: status 200. Right after domcontentloaded: {&quot;bodyLen&quot;:0,&quot;buttons&quot;:0,&quot;links&quot;:0,&quot;title&quot;:&quot;Panerabread App | Panera Bread&quot;}. After 8s: {&quot;links&quot;:65,&quot;buttons&quot;:4,&quot;bodyLen&quot;:1195,&quot;shadowHosts&quot;:5,&quot;shadowInteractive&quot;:0,&quot;title&quot;:&quot;Menu | Panera Bread&quot;}. The body text lists &quot;Soups &amp; Mac\nSandwiches\nMarket Bowls...Salads&quot;. getByRole(&#x27;link&#x27;,{name:/sandwich/i}).count() returned 1. The shadow roots contain 0 interactive elements, so the categories are not in Shadow DOM. Fix run: the Sandwiches link was visible after hydratedMs 2331. Clicking it went to /content/panerabread_com/en-us/menu/categories/sandwiches.html with title &quot;Sandwiches&quot; and 79 links, and the item list was present (&quot;French Ciabatta Dipper&quot;). I did not reproduce the cafe-selection overlay or the Camoufox browser.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://www.panerabread.com/en-us/menu.html&#x27;,{waitUntil:&#x27;domcontentloaded&#x27;});
+const early = await page.evaluate(()=&gt;({links:document.querySelectorAll(&#x27;a&#x27;).length, bodyLen:document.body?document.body.innerText.length:0}));
+await page.waitForTimeout(8000);
+const late = await page.evaluate(()=&gt;({links:document.querySelectorAll(&#x27;a&#x27;).length, bodyLen:document.body.innerText.length}));
+return {early, late};</code></pre>
+<h4>Script that ran clean</h4><pre><code>const t0 = Date.now();
+await page.goto(&#x27;https://www.panerabread.com/en-us/menu.html&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;, timeout:45000});
+const sandwiches = page.getByRole(&#x27;link&#x27;, {name:/^Sandwiches$/i}).or(page.getByRole(&#x27;link&#x27;, {name:/Sandwiches/i})).first();
+await sandwiches.waitFor({state:&#x27;visible&#x27;, timeout:30000});
+const hydratedMs = Date.now()-t0;
+const href = await sandwiches.getAttribute(&#x27;href&#x27;);
+await sandwiches.click();
+await page.waitForURL(u =&gt; u.toString() !== &#x27;https://www.panerabread.com/en-us/menu.html&#x27;, {timeout:20000}).catch(()=&gt;{});
+await page.waitForLoadState(&#x27;domcontentloaded&#x27;);
+await page.locator(&#x27;a[href*=&quot;/menu/&quot;]&#x27;).first().waitFor({timeout:20000}).catch(()=&gt;{});
+await page.waitForTimeout(3000);
+const after = await page.evaluate(()=&gt;({title:document.title, links:document.querySelectorAll(&#x27;a&#x27;).length, bodyLen:document.body.innerText.length, snippet:document.body.innerText.slice(0,250)}));
+return {hydratedMs, href, url:page.url(), ...after};</code></pre><p>Wait for a hydrated element, such as the Sandwiches category link, before reading the DOM or deciding nothing is interactive. The categories are plain light-DOM links, so no Shadow DOM handling or coordinate clicks are needed.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I reproduced the &quot;empty DOM&quot; part. On panerabread.com/en-us/menu.html the page right after load has 0 links and no body text. Once the app finishes rendering, about 2–8s later, there are 65 links. The categories (Sandwiches, Salads, etc.) are ordinary links, not Shadow DOM: the 5 shadow roots on the page contain no clickable elements. Your agent most likely read the DOM before the page had rendered and gave up. Waiting for a known element fixes it: `await page.getByRole(&#x27;link&#x27;,{name:/Sandwiches/i}).first().waitFor()` took about 2.3s. Clicking it then opened the Sandwiches page with its items listed. In Browser Use, add a wait or retry before the agent decides the page is empty. I didn&#x27;t test the cafe-selection overlay or Camoufox.</blockquote>
+<h4>Product signal</h4><p>When the DOM snapshot comes back empty but the screenshot doesn&#x27;t, the agent should automatically wait and retry until the page has rendered, instead of handing the model an empty element list it can&#x27;t recover from.</p>
+</article><article class="det" id="d7" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/3459">browser-use/browser-use #3459</a> · opened 2025-10-29 · closed · hosts: lrs.telangana.gov.in</p>
+<h3>Click event handler deadlocks on print preview/PDF save dialog trigger</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>6</b></div><div><span class="k">Model cost</span><b>$0.24</b></div></div>
+<h4>What the browser showed</h4><p>I got through the whole flow on the live site in headless mode. The search returned the record, the Receipt button opened a new tab, and clicking PRINT returned in 21 ms with no hang. Headless Chrome doesn&#x27;t show a native print dialog, so I could not reproduce the headful freeze that blocks the click and DOM handlers. Saving the receipt with page.pdf() worked.</p>
+<h4>Evidence</h4><pre class="ev">Repro run: {&quot;clickErr&quot;: null, &quot;clickMs&quot;: 21, &quot;printBtns&quot;: [{&quot;onclick&quot;: &quot;PrintElem(&#x27;#section-to-print&#x27;)&quot;, &quot;v&quot;: &quot;PRINT&quot;}], &quot;hasSection&quot;: 1, &quot;printElemSrc&quot;: null, &quot;pagesAfter&quot;: 2}. This was headless, so no native dialog appeared. Fix run: {&quot;pdfBytes&quot;: 38926, &quot;pdfHeader&quot;: &quot;%PDF-&quot;, &quot;pageErrors&quot;: [], &quot;receiptTextSample&quot;: &quot;LRS-2020 PAYMENT RECEIPT DETAILS GOVERNMENT OF TELANGANA ... Application Number : G/RNVE/000313/2020 ...&quot;}. The fix run&#x27;s window.print stub was not confirmed to load (&quot;calls&quot;: null), so the PDF came from page.pdf(), not from the stub. The search step needs a change postback on the field: after fill and blur, the value stayed &quot;G/RNVE/000313/2020&quot; and the table appeared. Maintainer comments on the issue say a dialog blocks the run, and the fix was merged in #3464.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://lrs.telangana.gov.in/layouts/Citizen_Downloads.aspx&#x27;);
+await page.click(&#x27;#ContentPlaceHolder1_rbtnappnum_0&#x27;); await page.waitForLoadState(&#x27;load&#x27;);
+await page.fill(&#x27;#ContentPlaceHolder1_txtappno&#x27;,&#x27;G/RNVE/000313/2020&#x27;);
+await page.$eval(&#x27;#ContentPlaceHolder1_txtappno&#x27;, e=&gt;e.blur()); await page.waitForTimeout(3000);
+await page.click(&#x27;#ContentPlaceHolder1_Button1&#x27;); await page.waitForLoadState(&#x27;load&#x27;);
+const [rp] = await Promise.all([context.waitForEvent(&#x27;page&#x27;), page.click(&#x27;#ContentPlaceHolder1_gvDownloadsData_btnReceipt_0&#x27;)]);
+await rp.waitForLoadState(&#x27;load&#x27;);
+const t0=Date.now(); await rp.click(&#x27;input[value=&quot;PRINT&quot;]&#x27;); return {clickMs: Date.now()-t0};</code></pre>
+<h4>Script that ran clean</h4><pre><code>const out = {};
+// Neutralise native print dialogs in every page/frame before any site script runs
+await context.addInitScript(() =&gt; { window.__printCalls = 0; window.print = () =&gt; { window.__printCalls++; }; });
+await page.goto(&#x27;https://lrs.telangana.gov.in/layouts/Citizen_Downloads.aspx&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;, timeout:30000});
+await page.click(&#x27;#ContentPlaceHolder1_rbtnappnum_0&#x27;);
+await page.waitForLoadState(&#x27;load&#x27;); await page.waitForTimeout(2000);
+await page.fill(&#x27;#ContentPlaceHolder1_txtappno&#x27;, &#x27;G/RNVE/000313/2020&#x27;);
+await page.$eval(&#x27;#ContentPlaceHolder1_txtappno&#x27;, e=&gt;e.blur());
+await page.waitForTimeout(3000);
+await page.click(&#x27;#ContentPlaceHolder1_Button1&#x27;);
+await page.waitForLoadState(&#x27;load&#x27;); await page.waitForTimeout(2000);
+const [rp] = await Promise.all([context.waitForEvent(&#x27;page&#x27;,{timeout:20000}), page.click(&#x27;#ContentPlaceHolder1_gvDownloadsData_btnReceipt_0&#x27;)]);
+await rp.waitForLoadState(&#x27;load&#x27;); await rp.waitForTimeout(1500);
+const errs = []; rp.on(&#x27;pageerror&#x27;, e=&gt;errs.push(e.message.slice(0,120)));
+out.framesBefore = rp.frames().length;
+const t0 = Date.now();
+await rp.click(&#x27;input[value=&quot;PRINT&quot;]&#x27;, {timeout:10000});
+await rp.waitForTimeout(1500);
+out.clickMs = Date.now()-t0; out.framesAfter = rp.frames().length; out.pageErrors = errs;
+out.printCalls = [];
+for (const f of rp.frames()) out.printCalls.push({url:f.url().slice(0,60), calls: await f.evaluate(()=&gt;window.__printCalls ?? null).catch(e=&gt;&#x27;x&#x27;)});
+// Save the receipt as PDF directly instead of going through the print dialog
+await rp.emulateMedia({media:&#x27;print&#x27;});
+const pdf = await rp.pdf({format:&#x27;A4&#x27;, printBackground:true});
+out.pdfBytes = pdf.length;
+out.pdfHeader = String.fromCharCode(...pdf.slice(0,5));
+out.receiptTextSample = (await rp.innerText(&#x27;#section-to-print&#x27;)).replace(/\s+/g,&#x27; &#x27;).slice(0,200);
+return out;</code></pre><p>Don&#x27;t use the native print dialog. Open the receipt tab and save it with page.pdf() (CDP Page.printToPDF). In this run that produced a valid 38,926-byte PDF with the receipt text. The run also tried to stub window.print with an init script, but that wasn&#x27;t confirmed to load. Upgrade browser-use to a build that includes #3464 for the agent-side hang.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I could only partly reproduce this. In headless mode, clicking PRINT on the receipt page (`PrintElem(&#x27;#section-to-print&#x27;)`) returned in 21 ms and nothing hung. The freeze comes from Chrome&#x27;s native print dialog, which only appears in headful mode. While it&#x27;s open the page stops responding, so the click and DOM handlers time out. Upgrade to a browser-use version that includes #3464.
+
+You also don&#x27;t need the print dialog to get the PDF. Open the receipt tab and call `page.pdf()` (CDP `Page.printToPDF`). On your test application that gave a valid 38,926-byte PDF with the full receipt. One tip for the search step: fill the field, then blur it and let its postback finish before you click Submit.</blockquote>
+<h4>Product signal</h4><p>Have the agent recognise when a page calls window.print(), suppress the native dialog and offer a built-in &quot;save page as PDF&quot; action through Page.printToPDF, so it doesn&#x27;t freeze on print prompts.</p>
+</article><article class="det" id="d8" hidden>
+<p class="dm"><a href="https://github.com/microsoft/playwright/issues/40499">microsoft/playwright #40499</a> · opened 2026-04-29 · closed · hosts: svelte.dev</p>
+<h3>[Bug]: CSS not saved in trace when using Firefox</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>3</b></div><div><span class="k">Model cost</span><b>$0.11</b></div></div>
+<h4>What the browser showed</h4><p>Couldn&#x27;t reproduce here. The cloud browser is Chromium 157, not Firefox. In Chromium, response.body() returned every stylesheet body from svelte.dev/playground. The reported failure is Firefox&#x27;s Network.getResponseBody throwing NS_ERROR_FAILURE, which makes harTracer skip saving the CSS in the trace.</p>
+<h4>Evidence</h4><pre class="ev">browser.version() returned &quot;157.0.8103.78&quot; (Chromium). After loading https://svelte.dev/playground (final URL &quot;https://svelte.dev/playground/hello-world?show=input&quot;, title &quot;Hello world • Playground • Svelte&quot;), CSS bodies read fine: {&quot;bytes&quot;:18121,&quot;.../Editor.CWypm0pm.css&quot;}, {&quot;bytes&quot;:14507,&quot;.../config.Btspj27F.css&quot;}, {&quot;bytes&quot;:44365,&quot;.../components.6RjPBBoY.css&quot;}. Reads of home-page CSS after navigating away failed with &quot;No resource with given identifier found ... navigated away from&quot;. That error came from my script reading the bodies too late, not from this bug. Also seen: at the default window size, getByRole(&#x27;link&#x27;,{name:&#x27;Playground&#x27;}).count() was 0 and the /playground anchors had visible:false (collapsed nav), so the click timed out after 30s. That is a viewport difference, not the reported bug. A Playwright maintainer reproduced the Firefox failure and folded it into microsoft/playwright#39160.</pre>
+<h4>Repro</h4><pre><code>const css = [];
+page.on(&#x27;response&#x27;, r =&gt; { if (r.request().resourceType() === &#x27;stylesheet&#x27;) css.push(r); });
+const r = await page.goto(&#x27;https://svelte.dev&#x27;, { waitUntil: &#x27;load&#x27; });
+await page.goto(&#x27;https://svelte.dev/playground&#x27;, { waitUntil: &#x27;load&#x27; });
+const bodies = [];
+for (const resp of css) {
+  try { const b = await resp.body(); bodies.push({ url: resp.url().slice(-50), status: resp.status(), bytes: b.length }); }
+  catch (e) { bodies.push({ url: resp.url().slice(-50), status: resp.status(), error: String(e).slice(0, 200) }); }
+}
+return { version: browser.version(), status: r.status(), finalUrl: page.url(), title: await page.title(), cssCount: css.length, bodies };</code></pre>
+<h4>Suggested change (not run)</h4><p>I don&#x27;t have a code-level fix. The bug is in Playwright&#x27;s Firefox backend, where Network.getResponseBody throws NS_ERROR_FAILURE and harTracer drops the CSS body without reporting it. It&#x27;s being tracked upstream in microsoft/playwright#39160. Workaround: debug styled snapshots with the Chromium project until a Playwright/Firefox release includes the fix.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t reproduce this on our side because our cloud browser is Chromium (157.0.8103.78), not Firefox. In Chromium, `response.body()` returned all the svelte.dev/playground stylesheets (for example, components.css at 44,365 bytes and Editor.css at 18,121 bytes), so those traces would include the CSS. Your diagnosis looks right: Firefox&#x27;s `Network.getResponseBody` throws NS_ERROR_FAILURE, and harTracer silently skips saving the body. A maintainer has confirmed it and is tracking it in #39160. Until that fix ships, use the Chromium project when you need styled trace snapshots. Separately, at small window sizes svelte.dev hides the &quot;Playground&quot; nav link, so set a desktop viewport or `goto(&#x27;/playground&#x27;)` directly.</blockquote>
+<h4>Product signal</h4><p>Trace/HAR recording should mark resources whose body couldn&#x27;t be captured (with the protocol error) instead of silently dropping them, so missing-CSS traces can be diagnosed without patching harTracer. Our docs should also say which browser engines the cloud offers.</p>
+</article><article class="det" id="d9" hidden>
+<p class="dm"><a href="https://github.com/microsoft/playwright/issues/43483">microsoft/playwright #43483</a> · opened 2026-10-16 · closed · hosts: the-internet.herokuapp.com</p>
+<h3>[Bug]: fill() on a paragraph inside a contenteditable body in an iframe resolves but inserts nothing</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>high</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.10</b></div></div>
+<h4>What the browser showed</h4><p>fill(&#x27;new&#x27;) on a &lt;p&gt; inside &lt;body contenteditable&gt; in an iframe resolved without error, but the paragraph still read &#x27;old&#x27;. The iframe document never got focus. The same thing happened on the TinyMCE &lt;p&gt; at the-internet.herokuapp.com/iframe.</p>
+<h4>Evidence</h4><pre class="ev">Repro: {&quot;fillError&quot;: null, &quot;pText&quot;: &quot;old&quot;, &quot;bodyHTML&quot;: &quot;&lt;p id=\&quot;p\&quot;&gt;old&lt;/p&gt;&quot;, &quot;frameHasFocus&quot;: false, &quot;frameActive&quot;: &quot;BODY&quot;, &quot;topBody&quot;: &quot;&quot;}. On the real site: {&quot;siteStatus&quot;: 200, &quot;siteBodyCE&quot;: &quot;true&quot;, &quot;siteFillErr&quot;: null, &quot;siteP&quot;: &quot;Your content goes here.&quot;, &quot;sitePAfter&quot;: &quot;Your content goes here.&quot;}. Fix run, focusing the nearest contenteditable host before fill(): {&quot;pText&quot;: &quot;new&quot;, &quot;bodyHTML&quot;: &quot;&lt;p id=\&quot;p\&quot;&gt;new&lt;/p&gt;&quot;, &quot;frameHasFocus&quot;: true, &quot;sitePAfter&quot;: &quot;new&quot;, &quot;siteBodyHTML&quot;: &quot;&lt;p&gt;new&lt;/p&gt;&quot;}.</pre>
+<h4>Repro</h4><pre><code>await page.setContent(`&lt;iframe srcdoc=&quot;&lt;body contenteditable&gt;&lt;p id=p&gt;old&lt;/p&gt;&lt;/body&gt;&quot;&gt;&lt;/iframe&gt;`);
+await page.waitForFunction(() =&gt; document.querySelector(&#x27;iframe&#x27;).contentDocument &amp;&amp; document.querySelector(&#x27;iframe&#x27;).contentDocument.querySelector(&#x27;#p&#x27;));
+const frame = page.frames()[1];
+await frame.locator(&#x27;#p&#x27;).waitFor();
+let err = null;
+try { await frame.locator(&#x27;#p&#x27;).fill(&#x27;new&#x27;, {timeout: 5000}); } catch (e) { err = e.message.split(&#x27;\n&#x27;)[0]; }
+return { fillError: err, pText: await frame.locator(&#x27;#p&#x27;).textContent(), frameHasFocus: await frame.evaluate(() =&gt; document.hasFocus()) };</code></pre>
+<h4>Script that ran clean</h4><pre><code>const out = {};
+async function fillEditable(loc, text) {
+  await loc.evaluate(el =&gt; { const host = el.closest(&#x27;[contenteditable]:not([contenteditable=&quot;false&quot;])&#x27;) || el; host.focus(); });
+  await loc.fill(text, {timeout: 5000});
+}
+await page.setContent(`&lt;iframe srcdoc=&quot;&lt;body contenteditable&gt;&lt;p id=p&gt;old&lt;/p&gt;&lt;/body&gt;&quot;&gt;&lt;/iframe&gt;`);
+await page.waitForFunction(() =&gt; document.querySelector(&#x27;iframe&#x27;).contentDocument &amp;&amp; document.querySelector(&#x27;iframe&#x27;).contentDocument.querySelector(&#x27;#p&#x27;));
+const frame = page.frames()[1];
+await frame.locator(&#x27;#p&#x27;).waitFor();
+await fillEditable(frame.locator(&#x27;#p&#x27;), &#x27;new&#x27;);
+out.pText = await frame.locator(&#x27;#p&#x27;).textContent();
+out.bodyHTML = await frame.locator(&#x27;body&#x27;).innerHTML();
+out.frameHasFocus = await frame.evaluate(() =&gt; document.hasFocus());
+const p2 = await context.newPage();
+const resp = await p2.goto(&#x27;https://the-internet.herokuapp.com/iframe&#x27;, {timeout: 30000});
+out.siteStatus = resp &amp;&amp; resp.status();
+const ef = p2.frameLocator(&#x27;#mce_0_ifr&#x27;);
+await ef.locator(&#x27;p&#x27;).first().waitFor({timeout: 8000});
+await fillEditable(ef.locator(&#x27;p&#x27;).first(), &#x27;new&#x27;);
+out.sitePAfter = await ef.locator(&#x27;p&#x27;).first().textContent();
+out.siteBodyHTML = (await ef.locator(&#x27;body&#x27;).innerHTML()).slice(0, 200);
+return out;</code></pre><p>Before calling fill(), focus the target&#x27;s nearest contenteditable ancestor (the editing host). This gives the iframe document focus, so the inserted text goes into the paragraph. In Playwright itself, fill() should focus the editing host when the target can&#x27;t take focus, or it should throw instead of silently doing nothing.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I reproduced this on a cloud browser. `fill(&#x27;new&#x27;)` on `#p` resolved with no error, but the text stayed `old`, and `document.hasFocus()` in the iframe was `false`. The TinyMCE `&lt;p&gt;` on the-internet.herokuapp.com/iframe did the same thing (&quot;Your content goes here.&quot; didn&#x27;t change).
+
+Your workaround fixes both cases. Focus the editing host first:
+```js
+await loc.evaluate(el =&gt; (el.closest(&#x27;[contenteditable]:not([contenteditable=&quot;false&quot;])&#x27;) || el).focus());
+await loc.fill(&#x27;new&#x27;);
+```
+After that, both paragraphs read `new` and the frame had focus.
+
+This is a Playwright bug: `fill()` should either focus the editing host or throw. It shouldn&#x27;t resolve after inserting nothing. Calling `fill()` on the editing host itself (`body`) also works.</blockquote>
+<h4>Product signal</h4><p>Playwright&#x27;s fill() should focus the nearest contenteditable ancestor, or throw, when the target can&#x27;t take focus; until it does, the fill() docs should say to target the editing host for rich-text editors inside iframes.</p>
+</article><article class="det" id="d10" hidden>
+<p class="dm"><a href="https://github.com/microsoft/playwright/issues/38699">microsoft/playwright #38699</a> · opened 2026-01-07 · closed · hosts: www.w3schools.com</p>
+<h3>[Bug]: elementHandle.screenshot() captures only viewport, not full scrollable content of element</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Error in the user&#x27;s script</b></div><div><span class="k">Confidence</span><b>high</b></div><div><span class="k">Browser runs</span><b>5</b></div><div><span class="k">Model cost</span><b>$0.18</b></div></div>
+<h4>What the browser showed</h4><p>element.screenshot() on the iframe&#x27;s &lt;body&gt; returns a PNG at full element size (353x2994), but only the top ~600px has content. The rest is blank, even though text continues to y=3013 inside the frame.</p>
+<h4>Evidence</h4><pre class="ev">Repro: iframeBox height 358, frame docScroll [368,3029], element BODY elClient [352,2993], screenshot {w:353,h:2994}. darkPctPer300pxBand [11.61, 2, 0, 0, 0, 0, 0, 0, 0, 0], so content is only in the first bands. Frame DOM has &lt;p&gt; elements from top 169 to bottom 3013, so the blank area should contain text. Making the iframe 3029px tall still gave [11.36, 2.1, 0, 0, ...], so the outer tryit layout also clips it. Fix: frame.content() was loaded into a top-level page with setContent and body.screenshot() was taken there. That gave h:1674 with darkPctPer300pxBand [7.5, 7.5, 8.1, 7.69, 7.89, 7.59], so every band has text.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://www.w3schools.com/howto/tryit.asp?filename=tryhow_css_custom_scrollbar&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;});
+await page.waitForTimeout(4000);
+const frame = page.frame({ name: &#x27;iframeResult&#x27; });
+const el = frame.locator(&#x27;[contenteditable=&quot;false&quot;]&#x27;);
+const buf = await el.screenshot(); // 353x2994 PNG, blank below ~600px
+</code></pre>
+<h4>Script that ran clean</h4><pre><code>await page.goto(&#x27;https://www.w3schools.com/howto/tryit.asp?filename=tryhow_css_custom_scrollbar&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;});
+await page.locator(&#x27;#iframeResult&#x27;).waitFor();
+const frame = page.frame({ name: &#x27;iframeResult&#x27; });
+await frame.locator(&#x27;[contenteditable=&quot;false&quot;]&#x27;).waitFor({ state: &#x27;visible&#x27; });
+// The tryit result is document.write()n into a small, clipped iframe on the outer page.
+// Render the iframe&#x27;s HTML as a top-level page, where element screenshots are not clipped.
+const html = await frame.content();
+const shotPage = await context.newPage();
+await shotPage.setContent(html);
+const buf = await shotPage.locator(&#x27;body&#x27;).screenshot();
+const stats = await shotPage.evaluate(async (b64) =&gt; {
+  const img = new Image(); img.src = &#x27;data:image/png;base64,&#x27; + b64; await img.decode();
+  const c = document.createElement(&#x27;canvas&#x27;); c.width = img.width; c.height = img.height;
+  const g = c.getContext(&#x27;2d&#x27;); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0,0,c.width,c.height).data;
+  const bands = [];
+  for (let y0 = 0; y0 &lt; c.height; y0 += 300) {
+    let dark = 0, total = 0;
+    for (let y = y0; y &lt; Math.min(y0+300, c.height); y++) for (let x = 0; x &lt; c.width; x++) { const i=(y*c.width+x)*4; total++; if (d[i]+d[i+1]+d[i+2] &lt; 300) dark++; }
+    bands.push(+(dark/total*100).toFixed(2));
+  }
+  return { w: c.width, h: c.height, darkPctPer300pxBand: bands };
+}, buf.toString(&#x27;base64&#x27;));
+await shotPage.close();
+return stats;</code></pre><p>The element is the &lt;body&gt; of a 358px-tall iframe that sits inside the outer tryit layout. Screenshots are taken from the top-level page, so anything the iframe or its outer container cuts off comes out blank. Making the iframe taller was not enough because the outer layout still clips it. Loading frame.content() into its own top-level page and screenshotting body there captures all the content.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I reproduced this. On that tryit page your locator matches the iframe&#x27;s `&lt;body&gt;`. The PNG came out at the element&#x27;s full size (353x2994), but only the top ~600px had content and the rest was blank. The element sits inside a 358px-tall iframe. Screenshots are taken from the top-level page, so whatever the iframe and the outer tryit layout cut off is empty. Making the iframe taller didn&#x27;t help because the outer layout still clips it. This worked:
+
+```js
+const html = await frame.content();
+const p = await context.newPage();
+await p.setContent(html);
+await p.locator(&#x27;body&#x27;).screenshot({ path: &#x27;element.png&#x27; });
+```
+
+Every 300px band of that image has text. One caveat: the page is wider, so the text wraps differently. Call `p.setViewportSize()` first if you need it to match. For your own pages, open the iframe&#x27;s URL directly or use the CSS-resize approach from the maintainer&#x27;s comment.</blockquote>
+<h4>Product signal</h4><p>The screenshot docs should say that element screenshots inside an iframe are clipped by the iframe and its parent elements, and show the workaround of rendering the frame&#x27;s content as its own page.</p>
+</article><article class="det" id="d11" hidden>
+<p class="dm"><a href="https://github.com/microsoft/playwright/issues/42986">microsoft/playwright #42986</a> · opened 2026-09-29 · closed · hosts: hub.arcgis.com, bugs.webkit.org</p>
+<h3>[Bug]: Linux WebKit screenshot hangs on document.fonts.ready in 1.63.0</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.11</b></div></div>
+<h4>What the browser showed</h4><p>Our cloud browser runs Chromium 157.0.8103.78, not WebKit, so it could not run the WebKit failure. On the same page with the same steps, Chromium settled its fonts and the full-page screenshot finished in 219 ms. That matches the bot&#x27;s Chromium control.</p>
+<h4>Evidence</h4><pre class="ev">Repro run on hub.arcgis.com/?debugTools=false: {&quot;browserVersion&quot;:&quot;157.0.8103.78&quot;,&quot;status&quot;:200,&quot;title&quot;:&quot;ArcGIS Hub&quot;,&quot;fonts&quot;:{&quot;status&quot;:&quot;loaded&quot;,&quot;readyWithinOneSecond&quot;:true,&quot;loading&quot;:[],&quot;error&quot;:[],&quot;loaded&quot;:3,&quot;total&quot;:68},&quot;shot&quot;:{&quot;ms&quot;:219,&quot;bytes&quot;:345810}}. The first attempt, which read navigator.userAgent and browserType, was refused by the sandbox (&quot;changes how the browser identifies itself&quot;) and never ran. On the issue, the Playwright bot narrowed the regression to WebKit r2291→r2293 (Playwright 1.61.0-alpha 2026-05-14 → 05-18). Its main suspect is WebKit 312933@main / bug 312121, which changed failure handling for local() font sources. The ArcGIS faces that get stuck use local() followed by url() sources. I did not run WebKit here, so I have not confirmed any of this myself.</pre>
+<h4>Repro</h4><pre><code>const out = { browserVersion: browser.version() };
+const resp = await page.goto(&quot;https://hub.arcgis.com/?debugTools=false&quot;, { waitUntil: &quot;networkidle&quot;, timeout: 45000 });
+out.status = resp &amp;&amp; resp.status();
+await page.waitForTimeout(5000);
+out.fonts = await page.evaluate(async () =&gt; {
+  const ready = await Promise.race([document.fonts.ready.then(() =&gt; true), new Promise(r =&gt; setTimeout(() =&gt; r(false), 1000))]);
+  const faces = [...document.fonts];
+  return { status: document.fonts.status, ready, loading: faces.filter(f=&gt;f.status===&quot;loading&quot;).length, error: faces.filter(f=&gt;f.status===&quot;error&quot;).map(f=&gt;f.family+&quot; &quot;+f.weight) };
+});
+const t = Date.now();
+try { const s = await page.screenshot({ fullPage: true, animations: &quot;disabled&quot;, caret: &quot;hide&quot;, scale: &quot;css&quot;, timeout: 12000 }); out.shot = { ms: Date.now()-t, bytes: s.length }; }
+catch (e) { out.shotError = String(e).slice(0,400); }
+return out;</code></pre>
+<h4>Suggested change (not run)</h4><p>This needs a fix in WebKit or in a Playwright WebKit roll, not in the user&#x27;s code. The likely fix is in how a FontFace with local()+url() sources finishes after a failure (around WebKit 312933@main / bug 312121). Until then: take visual baselines with Chromium or Firefox, or pin Playwright 1.60.x for WebKit. PW_TEST_SCREENSHOT_NO_FONTS_READY=1 only skips the font wait, so font rendering in baselines may still be wrong.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t reproduce this on our side: our cloud browser is Chromium 157, not Linux WebKit. On hub.arcgis.com, Chromium reported `document.fonts.status: &quot;loaded&quot;` and the full-page screenshot finished in 219 ms, which matches the bot&#x27;s Chromium control. The bot&#x27;s bisect points to a WebKit change between r2291 and r2293. The main suspect is WebKit 312933@main (bug 312121), which changed failure handling for `local()` font sources, and the stuck ArcGIS faces use `local()` followed by url() sources. Neither the bot nor I have confirmed that commit, though. This isn&#x27;t a mistake in your code. Until there&#x27;s a WebKit fix, pin 1.60.x for WebKit screenshot jobs or take baselines in Chromium/Firefox. `PW_TEST_SCREENSHOT_NO_FONTS_READY=1` only skips the wait, so fonts in your baselines may still be wrong.</blockquote>
+<h4>Product signal</h4><p>Offer WebKit as a selectable cloud browser engine and make each run report which engine and version it used, so WebKit-only font and rendering regressions can be reproduced instead of quietly falling back to Chromium.</p>
+</article><article class="det" id="d12" hidden>
+<p class="dm"><a href="https://github.com/microsoft/playwright/issues/38426">microsoft/playwright #38426</a> · opened 2025-12-04 · closed · hosts: www.bilibili.com</p>
+<h3>[Bug]:  Bilibili Video Fails to Play with &quot;HTML5 Player Not Supported&quot; in Playwright-Managed Chromium</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Browser environment</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>5</b></div><div><span class="k">Model cost</span><b>$0.13</b></div></div>
+<h4>What the browser showed</h4><p>I could not reproduce the &quot;您当前的浏览器不支持 HTML5 播放器&quot; message. In our browser the page loaded with HTTP 200 and the correct title, and the media codec checks passed. The player never started because its scripts come from s1.hdslb.com, which is outside this ticket&#x27;s allowlist. So no video element was created, and I could not watch actual playback.</p>
+<h4>Evidence</h4><pre class="ev">Run 2: status 200, url https://www.bilibili.com/video/BV1qW411H7UX/, codecs {h264:{canPlay:&quot;probably&quot;,mse:true}, aac:{canPlay:&quot;probably&quot;,mse:true}, hevc:{&quot;probably&quot;,true}, av1:{&quot;probably&quot;,true}}, hasMSE:true, html5Err:false. Run 4: player container html &#x27;&lt;div id=&quot;bilibili-player&quot;&gt;&lt;/div&gt;&#x27;, childCount 0. Run 5: failedHosts {&quot;s1.hdslb.com&quot;:18,&quot;i0.hdslb.com&quot;:1}, playerChildren 0, videos 0, html5Err false. That points to Playwright&#x27;s open-source Chromium build lacking the proprietary H.264/AAC codecs. Bilibili&#x27;s player checks for those codecs and shows the HTML5-unsupported banner when they are missing, which matches the maintainer&#x27;s comment.</pre>
+<h4>Repro</h4><pre><code>const r = await page.goto(&quot;https://www.bilibili.com/video/BV1qW411H7UX&quot;,{waitUntil:&quot;domcontentloaded&quot;,timeout:60000});
+await page.waitForTimeout(12000);
+return await page.evaluate(()=&gt;{const v=document.createElement(&#x27;video&#x27;);const t={h264:&#x27;video/mp4; codecs=&quot;avc1.640028&quot;&#x27;,aac:&#x27;audio/mp4; codecs=&quot;mp4a.40.2&quot;&#x27;};const o={};for(const k in t)o[k]={canPlay:v.canPlayType(t[k]),mse:MediaSource.isTypeSupported(t[k])};return {codecs:o,html5Err:/不支持\s*HTML5/.test(document.body.innerText),videos:document.querySelectorAll(&#x27;video,bwp-video&#x27;).length};});</code></pre>
+<h4>Suggested change (not run)</h4><p>Launch the branded Google Chrome binary, which includes H.264/AAC, instead of bundled Chromium. In Python that is p.chromium.launch(channel=&quot;chrome&quot;, headless=False), after running `playwright install chrome`. I could not run this in our sandbox: we can&#x27;t swap the browser binary, and the player&#x27;s script host (s1.hdslb.com) is blocked.</p>
+<h4>Reply drafted for the issue</h4><blockquote>The likely cause is that Playwright&#x27;s bundled Chromium is an open-source build without the proprietary H.264/AAC codecs. Bilibili&#x27;s player checks for them and shows &quot;不支持 HTML5 播放器&quot; when they&#x27;re missing.
+
+I couldn&#x27;t reproduce the banner. In our Chrome-based browser, canPlayType/MediaSource returned &quot;probably&quot;/true for H.264, AAC, HEVC and AV1, and the banner never appeared. I also couldn&#x27;t confirm playback: the player scripts on s1.hdslb.com were outside my network allowlist, so no video element loaded.
+
+Fix: run `playwright install chrome`, then launch with `p.chromium.launch(channel=&quot;chrome&quot;, headless=False)`. To confirm the cause, run `page.evaluate(&quot;MediaSource.isTypeSupported(&#x27;video/mp4; codecs=\&quot;avc1.640028\&quot;&#x27;)&quot;)`. If it returns False in bundled Chromium, that&#x27;s the problem.</blockquote>
+<h4>Product signal</h4><p>Add a codec-support table to the docs (bundled Chromium vs channel=&quot;chrome&quot;) and show a one-line warning when a page fails MediaSource.isTypeSupported for H.264/AAC, so &quot;video won&#x27;t play&quot; tickets point straight to channel=&quot;chrome&quot;.</p>
+</article><article class="det" id="d13" hidden>
+<p class="dm"><a href="https://github.com/microsoft/playwright-python/issues/3081">microsoft/playwright-python #3081</a> · opened 2026-05-20 · closed · hosts: ams.download.datapacket.com</p>
+<h3>[Bug]: Page.goto throws &quot;Download is starting&quot; error when navigating to a direct download URL</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Error in the user&#x27;s script</b></div><div><span class="k">Confidence</span><b>high</b></div><div><span class="k">Browser runs</span><b>4</b></div><div><span class="k">Model cost</span><b>$0.11</b></div></div>
+<h4>What the browser showed</h4><p>page.goto() on a URL served as application/octet-stream rejects with &quot;page.goto: Download is starting&quot;. The download event still fires with suggestedFilename &quot;100mb.bin&quot;, and the page stays on its previous URL.</p>
+<h4>Evidence</h4><pre class="ev">Repro: {&quot;gotoError&quot;:&quot;page.goto: Download is starting&quot;,&quot;downloadUrl&quot;:&quot;https://ams.download.datapacket.com/100mb.bin&quot;,&quot;suggestedFilename&quot;:&quot;100mb.bin&quot;,&quot;pageUrl&quot;:&quot;https://start.duckduckgo.com/&quot;}. The HEAD request shows a file download, not a page: {&quot;headStatus&quot;:200,&quot;headType&quot;:&quot;application/octet-stream&quot;,&quot;headLen&quot;:&quot;100000000&quot;}. Fix run with the targeted catch: {&quot;gotoSwallowed&quot;:&quot;page.goto: Download is starting&quot;,&quot;suggestedFilename&quot;:&quot;100mb.bin&quot;}. In our sandbox, download.path() then returned &quot;download.path: canceled&quot; after about 330ms for both 100mb.bin and 10mb.bin. That looks like a limit in our VM, not part of the reported bug, so we could not confirm the file finishing here.</pre>
+<h4>Repro</h4><pre><code>const url = &#x27;https://ams.download.datapacket.com/100mb.bin&#x27;;
+const out = {};
+const t0 = Date.now();
+const dlPromise = page.waitForEvent(&#x27;download&#x27;, { timeout: 60000 });
+try {
+  await page.goto(url);
+  out.gotoResult = &#x27;resolved&#x27;;
+} catch (e) {
+  out.gotoError = e.message.split(&#x27;\n&#x27;)[0];
+}
+try {
+  const d = await dlPromise;
+  out.downloadUrl = d.url();
+  out.suggestedFilename = d.suggestedFilename();
+  await d.cancel();
+  out.failure = await d.failure();
+} catch (e) { out.downloadError = e.message.split(&#x27;\n&#x27;)[0]; }
+out.pageUrl = page.url();
+out.ms = Date.now() - t0;
+return out;</code></pre>
+<h4>Script that ran clean</h4><pre><code>const url = &#x27;https://ams.download.datapacket.com/100mb.bin&#x27;;
+const out = {};
+const t0 = Date.now();
+const ctx = await browser.newContext({ acceptDownloads: true });
+const pg = await ctx.newPage();
+try {
+  const [download] = await Promise.all([
+    pg.waitForEvent(&#x27;download&#x27;, { timeout: 60000 }),
+    pg.goto(url).catch(e =&gt; {
+      if (!e.message.includes(&#x27;Download is starting&#x27;)) throw e;
+      out.gotoSwallowed = e.message.split(&#x27;\n&#x27;)[0];
+    }),
+  ]);
+  out.suggestedFilename = download.suggestedFilename();
+  try {
+    const p = await download.path();
+    out.pathPresent = !!p;
+  } catch (e) { out.pathError = e.message.split(&#x27;\n&#x27;)[0]; }
+  out.failure = await download.failure();
+} finally { await ctx.close(); }
+out.ms = Date.now() - t0;
+return out;</code></pre><p>Start waiting for the download event, then run goto. Catch only the &quot;Download is starting&quot; error from goto and re-throw anything else. The fix captured the Download object; the file could not finish in our sandbox because downloads there are canceled.</p>
+<h4>Reply drafted for the issue</h4><blockquote>Reproduced: `page.goto` rejects with `page.goto: Download is starting` because the URL returns `application/octet-stream`. The browser downloads the file and never loads a page, so goto has no load event to wait for. This is expected Playwright behaviour. Your workaround is right, but don&#x27;t use a bare `except:`, which also hides real network errors. Catch only this error:
+
+```python
+with page.expect_download(timeout=60000) as dl:
+    try:
+        page.goto(url)
+    except Error as e:
+        if &quot;Download is starting&quot; not in e.message:
+            raise
+dl.value.save_as(output_path)
+```
+
+With this, the download event fired with `suggestedFilename` `100mb.bin`. Our sandbox cancels downloads, so I couldn&#x27;t confirm the save; on your machine `save_as` should finish. If you only need the bytes, `context.request.get(url).body()` skips the browser.</blockquote>
+<h4>Product signal</h4><p>Add a docs recipe for opening a direct download URL (goto plus expect_download, catching &quot;Download is starting&quot;), and make the error message point to it so people stop reporting this as a bug.</p>
+</article><article class="det" id="d14" hidden>
+<p class="dm"><a href="https://github.com/puppeteer/puppeteer/issues/14061">puppeteer/puppeteer #14061</a> · opened 2025-07-28 · closed · hosts: chimes.cornell.edu, i.ytimg.com, play.google.com</p>
+<h3>[Bug]: Page fails to load unless timeout set to very high value</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Not enough to go on</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>1</b></div><div><span class="k">Model cost</span><b>$0.07</b></div></div>
+<h4>What the browser showed</h4><p>The page loaded quickly with both waitUntil &#x27;load&#x27; and &#x27;networkidle&#x27;. There was no navigation timeout.</p>
+<h4>Evidence</h4><pre class="ev">From one headless Chromium run with a 30000 ms timeout: load → {ok:true, ms:449, status:200, title:&quot;Chimesmasters | Cornell Chimes&quot;, url:&quot;https://chimes.cornell.edu/chimesmasters&quot;}; networkidle → {ok:true, ms:642, status:200}; pending requests: []. Page has one iframe: &quot;https://www.youtube.com/embed/aq4-wG39N4U&quot;. The sandbox blocked third-party hosts (fonts.googleapis.com, maxcdn.bootstrapcdn.com, googletagmanager.com fail with net::ERR_BLOCKED_BY_ORB, and www.youtube.com is not in the allow-list), so the YouTube embed&#x27;s network activity could not be tested. The Puppeteer maintainer also could not reproduce it (2123 ms).</pre>
+<h4>Repro</h4><pre><code>const out = {};
+const failed = [];
+const pending = new Map();
+page.on(&#x27;request&#x27;, r =&gt; pending.set(r, r.url()));
+page.on(&#x27;requestfinished&#x27;, r =&gt; pending.delete(r));
+page.on(&#x27;requestfailed&#x27;, r =&gt; { pending.delete(r); failed.push(r.url().slice(0,100) + &#x27; &#x27; + (r.failure()||{}).errorText); });
+for (const wu of [&#x27;load&#x27;, &#x27;networkidle&#x27;]) {
+  const t = Date.now();
+  try {
+    const resp = await page.goto(&#x27;https://chimes.cornell.edu/Chimesmasters&#x27;, { waitUntil: wu, timeout: 30000 });
+    out[wu] = { ok: true, ms: Date.now() - t, status: resp &amp;&amp; resp.status(), url: page.url(), title: await page.title() };
+  } catch (e) {
+    out[wu] = { ok: false, ms: Date.now() - t, err: e.message.split(&#x27;\n&#x27;)[0] };
+  }
+}
+out.iframes = await page.$$eval(&#x27;iframe&#x27;, f =&gt; f.map(x =&gt; x.src.slice(0,100)));
+out.failed = failed.slice(0, 15);
+out.pending = [...pending.values()].slice(0, 10).map(u =&gt; u.slice(0,100));
+return out;</code></pre>
+<h4>Suggested change (not run)</h4><p>I didn&#x27;t write a fix because the timeout didn&#x27;t happen. The page&#x27;s own document reaches &#x27;load&#x27; in about 450 ms and &#x27;networkidle&#x27; in about 640 ms. The only untested piece is the YouTube iframe, because www.youtube.com was outside the hosts I could reach. If the problem comes back, wait for &#x27;domcontentloaded&#x27; and then for a specific element instead of a page-wide network state. That keeps the YouTube iframe&#x27;s ongoing network activity from affecting navigation.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t reproduce this. In headless Chromium with a 30 s timeout, https://chimes.cornell.edu/Chimesmasters returned 200 and reached `load` in 449 ms and `networkidle` in 642 ms, with no requests left open. One caveat: my sandbox couldn&#x27;t reach www.youtube.com, so the page&#x27;s YouTube embed didn&#x27;t load and I couldn&#x27;t test it. Your log ends with YouTube and play.google.com logging calls, so the embed is the most likely cause, combined with something local (headful mode, extensions, proxy or network). If it happens again, use `waitUntil: &#x27;domcontentloaded&#x27;` plus `page.waitForSelector()` on the content you need, and log any requests still open when it times out.</blockquote>
+<h4>Product signal</h4><p>The docs should show that waitUntil &#x27;load&#x27; and &#x27;networkidle&#x27; also wait on third-party iframes such as YouTube embeds, and recommend &#x27;domcontentloaded&#x27; plus a selector wait. A debug option that lists requests still open when navigation times out would help too.</p>
+</article><article class="det" id="d15" hidden>
+<p class="dm"><a href="https://github.com/puppeteer/puppeteer/issues/13807">puppeteer/puppeteer #13807</a> · opened 2025-04-23 · closed · hosts: developer.chrome.com</p>
+<h3>[Bug]: https://pptr.dev/guides/getting-started script no longer works</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Selector or timing</b></div><div><span class="k">Confidence</span><b>low</b></div><div><span class="k">Browser runs</span><b>5</b></div><div><span class="k">Model cost</span><b>$0.17</b></div></div>
+<h4>What the browser showed</h4><p>In headless mode the same flow failed: the search box was found and filled, but `.devsite-result-item-link` never showed up. Playwright timed out waiting for the selector, which matches the Puppeteer TimeoutError in the issue. In our sandbox, though, the devsite JS bundle on www.gstatic.com was blocked, so the suggestion widget never loaded. That is an environment reason, so my repro does not prove the user&#x27;s cause.</p>
+<h4>Evidence</h4><pre class="ev">Run 1: status 200, searchFieldVisible true, typed &quot;automate beyond recorder&quot;, waitErr &quot;page.waitForSelector: Timeout 15000ms exceeded … waiting for locator(&#x27;.devsite-result-item-link&#x27;)&quot;. Run 3: after typing, reqs [] (no suggestion request fired), aria-expanded &quot;false&quot;, resultLinks 0. Fix run: requestfailed &quot;https://www.gstatic.com/devrel-devsite/prod/… net::ERR_BLOCKED_BY_ORB&quot; (devsite scripts not allowed in this sandbox). Pressing Enter went to resultsUrl &quot;https://developer.chrome.com/s/results?q=automate+beyond+recorder&quot;, but no result links rendered (resultsErr timeout). The fallback navigation worked: finalUrl &quot;.../blog/extend-recorder&quot;, fullTitle &quot;Customize and automate user flows beyond Chrome DevTools Recorder…&quot;. The maintainer (OrKoN) said the example is not robust against the live site, which sometimes auto-scrolls. The user said headful mode worked for them.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://developer.chrome.com/&#x27;);
+await page.setViewportSize({width:1080, height:1024});
+await page.type(&#x27;.devsite-search-field&#x27;, &#x27;automate beyond recorder&#x27;);
+await page.waitForSelector(&#x27;.devsite-result-item-link&#x27;, {timeout: 15000}); // times out</code></pre>
+<h4>Script that ran clean</h4><pre><code>const out = {};
+const fails = [];
+page.on(&#x27;requestfailed&#x27;, r =&gt; fails.push(r.url().slice(0,100)+&#x27; &#x27;+(r.failure()&amp;&amp;r.failure().errorText)));
+await page.setViewportSize({width:1080, height:1024});
+await page.goto(&#x27;https://developer.chrome.com/&#x27;);
+await page.fill(&#x27;.devsite-search-field&#x27;, &#x27;automate beyond recorder&#x27;);
+// Submit the search (GET /s/results) instead of relying on the live suggestion dropdown
+await Promise.all([page.waitForURL(/\/s\/results/, {timeout: 15000}), page.press(&#x27;.devsite-search-field&#x27;, &#x27;Enter&#x27;)]);
+out.resultsUrl = page.url();
+let link = null;
+try {
+  link = page.locator(&#x27;a[href*=&quot;/blog/extend-recorder&quot;], .devsite-result-item-link, a.gs-title&#x27;).first();
+  await link.waitFor({timeout: 10000});
+  out.resultHref = await link.getAttribute(&#x27;href&#x27;);
+  await link.click();
+} catch(e) {
+  out.resultsErr = String(e).slice(0,150);
+  await page.goto(&#x27;https://developer.chrome.com/blog/extend-recorder&#x27;);
+}
+const h = page.getByText(&#x27;Customize and automate&#x27;).first();
+await h.waitFor({timeout: 15000});
+out.fullTitle = (await h.textContent()).trim();
+out.finalUrl = page.url();
+out.fails = fails.slice(0,5);
+return out;</code></pre><p>Don&#x27;t depend on the live autocomplete dropdown. Submit the search with Enter and pick a result link from the results page. If no result appears, go straight to /blog/extend-recorder, then read the title. In our run the search results did not render (scripts were blocked in the sandbox), so the title came from the fallback path.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I got the same failure: the search box fills, but `.devsite-result-item-link` never appears and the wait times out. The getting-started example depends on developer.chrome.com&#x27;s live autocomplete dropdown, and that is not reliable. The maintainer also says the site sometimes auto-scrolls, which breaks it. Headful mode working for you fits that kind of flakiness, though I couldn&#x27;t confirm headless vs headful here.
+
+To make the script reliable, don&#x27;t wait on the dropdown. Press Enter to open `/s/results?q=…` and pick a result link from that page. If none shows up, go straight to `https://developer.chrome.com/blog/extend-recorder`. In my run the results page showed no links, so the fallback did the work and returned &quot;Customize and automate user flows beyond Chrome DevTools Recorder&quot;.</blockquote>
+<h4>Product signal</h4><p>The getting-started docs should demo against a stable fixture page instead of a live third-party autocomplete widget, or at least add a note and a fallback for when the dropdown doesn&#x27;t render.</p>
+</article><article class="det" id="d16" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/3386">browser-use/browser-use #3386</a> · opened 2025-10-22 · closed · hosts: stackblitz.com, picsum.photos</p>
+<h3>Interaction Issue: Attempt to click invisible links within elements marked with inert=&quot;true&quot;</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.13</b></div></div>
+<h4>What the browser showed</h4><p>Couldn&#x27;t load the live StackBlitz preview: the WebContainer and its assets come from staticblitz.com hosts, and this browser isn&#x27;t allowed to reach them. I rebuilt the nuka-carousel wrapAround markup locally. When you list links in DOM order, the first one is the inert clone &quot;Lunavo&quot;, sitting off-screen at x=-162. The user&#x27;s agent picked that same link, at x=-176.6.</p>
+<h4>Evidence</h4><pre class="ev">Live repro: status 200, title &quot;nuka-carousel + browser-use - StackBlitz&quot;, only 1 frame, 0 picsum links. requestfailed: &quot;https://w-staticblitz.com/webcontainer.9d3f0376.js net::ERR_BLOCKED_BY_ORB&quot; and &quot;https://c.staticblitz.com/assets/pack/client-11f7ec49b1eba.js net::ERR_BLOCKED_BY_ORB&quot;. Synthetic repro: naiveFirst {&quot;inert&quot;:true,&quot;label&quot;:&quot;Lunavo&quot;,&quot;x&quot;:-162}. Filtering with !a.closest(&#x27;[inert]&#x27;) gives filteredFirst &quot;Aurel&quot; (x=98). Playwright getByRole(&#x27;link&#x27;) still lists inert clones first (roleLinksFirst &quot;Lunavo&quot;). Clicking the inert link with locator.click gives &quot;Timeout 2000ms exceeded.&quot; The issue&#x27;s own log shows interacted_element bounds x=-176.59375 on href &quot;...?Lunavo1&quot;, which is the clone.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://stackblitz.com/edit/vitejs-vite-yjq1omn9?embed=1&amp;file=src%2Findex.css&amp;view=preview&#x27;,{waitUntil:&#x27;domcontentloaded&#x27;});
+await page.waitForTimeout(30000);
+// in the preview frame:
+const links = await frame.$$eval(&#x27;a[href*=&quot;picsum&quot;]&#x27;, as =&gt; as.map(a =&gt; ({label:a.getAttribute(&#x27;aria-label&#x27;), inert:!!a.closest(&#x27;[inert]&#x27;), x:a.getBoundingClientRect().x})));
+// links[0] is the inert wrapAround clone at negative x</code></pre>
+<h4>Script that ran clean</h4><pre><code>// Synthetic reproduction of the nuka-carousel wrapAround markup (StackBlitz preview can&#x27;t load: staticblitz hosts blocked)
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.setContent(`&lt;div style=&quot;overflow:hidden;width:800px;margin-left:100px&quot;&gt;&lt;div style=&quot;display:flex;transform:translateX(-270px)&quot;&gt;
+&lt;div inert style=&quot;flex:0 0 260px&quot;&gt;&lt;a href=&quot;https://picsum.photos/200/300?Lunavo1&quot; aria-label=&quot;Lunavo&quot;&gt;Lunavo (clone)&lt;/a&gt;&lt;/div&gt;
+&lt;div style=&quot;flex:0 0 260px&quot;&gt;&lt;a href=&quot;https://picsum.photos/200/300?Aurel&quot; aria-label=&quot;Aurel&quot;&gt;Aurel&lt;/a&gt;&lt;/div&gt;
+&lt;div style=&quot;flex:0 0 260px&quot;&gt;&lt;a href=&quot;https://picsum.photos/200/300?Brisa&quot; aria-label=&quot;Brisa&quot;&gt;Brisa&lt;/a&gt;&lt;/div&gt;
+&lt;div style=&quot;flex:0 0 260px&quot;&gt;&lt;a href=&quot;https://picsum.photos/200/300?Lunavo&quot; aria-label=&quot;Lunavo&quot;&gt;Lunavo&lt;/a&gt;&lt;/div&gt;
+&lt;div inert style=&quot;flex:0 0 260px&quot;&gt;&lt;a href=&quot;https://picsum.photos/200/300?Aurel1&quot; aria-label=&quot;Aurel&quot;&gt;Aurel (clone)&lt;/a&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/div&gt;`);
+const naive = await page.$$eval(&#x27;a&#x27;, as =&gt; as.map(a =&gt; ({ label: a.getAttribute(&#x27;aria-label&#x27;), x: Math.round(a.getBoundingClientRect().x), inert: !!a.closest(&#x27;[inert]&#x27;) })));
+const filtered = await page.$$eval(&#x27;a&#x27;, as =&gt; as.filter(a =&gt; !a.closest(&#x27;[inert]&#x27;)).map(a =&gt; a.getAttribute(&#x27;aria-label&#x27;)));
+const roleLinks = await page.getByRole(&#x27;link&#x27;).evaluateAll(as =&gt; as.map(a =&gt; a.getAttribute(&#x27;aria-label&#x27;)));
+let clickInert;
+try { await page.locator(&#x27;a&#x27;).first().click({ timeout: 2000 }); clickInert = &#x27;clicked&#x27;; } catch (e) { clickInert = e.message.split(&#x27;\n&#x27;)[0].slice(0,120); }
+return { naiveFirst: naive[0], naive, filteredFirst: filtered[0], roleLinksFirst: roleLinks[0], roleLinks, clickInert };</code></pre><p>When collecting interactive elements, skip any node with an `[inert]` ancestor (`el.closest(&#x27;[inert]&#x27;)`). Skip elements whose bounds are outside the viewport or a clipping parent too. Checked on synthetic markup only: with that filter, the first product is the visible &quot;Aurel&quot; instead of the off-screen &quot;Lunavo&quot; clone. Not tested on the live StackBlitz preview.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t load your StackBlitz preview here: the WebContainer assets on staticblitz.com were blocked in my sandbox. I rebuilt the wrapAround markup locally and got the same result. In DOM order, the first link is the inert clone &quot;Lunavo&quot; at x=-162, matching the x=-176 in your log. browser-use&#x27;s element indexer doesn&#x27;t drop elements inside `[inert]` subtrees, so the LLM is offered the clone. Plain Playwright refuses to click it and times out. Workaround until the indexer is fixed: filter on `!el.closest(&#x27;[inert]&#x27;)`. In my repro that makes the first product the visible &quot;Aurel&quot;. Or tell the agent to ignore elements with negative x. This needs to be fixed in browser-use&#x27;s DOM serializer.</blockquote>
+<h4>Product signal</h4><p>The interactive-element serializer should drop nodes inside `[inert]` subtrees and nodes clipped outside the viewport or their overflow container, since agents can&#x27;t actually use them.</p>
+</article><article class="det" id="d17" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/1697">browser-use/browser-use #1697</a> · opened 2025-05-17 · closed · hosts: notion.so, www.notion.so</p>
+<h3>Notion pages and other websites show blank content when opened via browser-use</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Not enough to go on</b></div><div><span class="k">Confidence</span><b>low</b></div><div><span class="k">Browser runs</span><b>3</b></div><div><span class="k">Model cost</span><b>$0.10</b></div></div>
+<h4>What the browser showed</h4><p>I could not get the Notion page to render, so I never saw the blank page. https://notion.so/ now redirects through www.notion.so to www.notion.com, which this session is not allowed to reach. My sandbox also refused a direct /login repro because it counts as driving a login flow.</p>
+<h4>Evidence</h4><pre class="ev">Redirect chain from run 3: {&quot;url&quot;:&quot;https://notion.so/&quot;,&quot;status&quot;:301,&quot;loc&quot;:&quot;https://www.notion.so/&quot;} → {&quot;url&quot;:&quot;https://www.notion.so/&quot;,&quot;status&quot;:307,&quot;loc&quot;:&quot;https://www.notion.com/&quot;} → {&quot;url&quot;:&quot;https://www.notion.com/&quot;,&quot;status&quot;:403}, title &quot;blocked by network policy&quot;, body &quot;www.notion.com is not in the session&#x27;s egress allowli…&quot;. The /login repro run was refused with &quot;drives an account or login flow&quot;. In the issue thread, the reporter says the blank page also happens &quot;with my own Chrome and Edge&quot;, outside browser-use.</pre>
+<h4>Repro</h4><pre><code>const chain=[];
+page.on(&#x27;response&#x27;, r=&gt;{ if(r.request().isNavigationRequest()) chain.push({url:r.url(), status:r.status(), loc:r.headers()[&#x27;location&#x27;]||null}); });
+await page.goto(&#x27;https://notion.so/&#x27;,{waitUntil:&#x27;domcontentloaded&#x27;,timeout:30000}).catch(e=&gt;chain.push({err:e.message.slice(0,100)}));
+return {chain, finalUrl:page.url(), title:await page.title()};</code></pre>
+<h4>Suggested change (not run)</h4><p>I have no verified fix. Notion has moved to notion.com: notion.so now ends at www.notion.com after a 301 and then a 307. The reporter also sees the blank page in plain Chrome and Edge, which points to their local network, an extension or a proxy rather than browser-use. We need the DevTools DOM and the network/console errors from the blank page to say more.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t reproduce this, so I don&#x27;t have a fix yet. Two findings:
+1. notion.so now redirects through www.notion.so to www.notion.com (a 301, then a 307). If anything on your side (proxy, firewall, DNS filter, content blocker) allows notion.so but not notion.com or its asset hosts, you&#x27;d get exactly this blank page.
+2. You said it also happens in your own Chrome and Edge, outside browser-use. That points to your network or machine, not the agent.
+
+Can you try https://www.notion.com/login directly? Please also open DevTools on the blank page and share any failed requests from the Network tab, any Console errors, and the `&lt;body&gt;` HTML.</blockquote>
+<h4>Product signal</h4><p>If agent logs showed the redirect chain and any failed navigation or asset requests, a &quot;blank page&quot; report would show the real cause, like a blocked redirect target, instead of the agent scrolling and refreshing for ten steps.</p>
+</article><article class="det" id="d18" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/2867">browser-use/browser-use #2867</a> · opened 2025-08-29 · closed · hosts: www.lesleypt.co.uk</p>
+<h3>Interaction Issues: Cannot select item from drop down</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Page changed since report</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>3</b></div><div><span class="k">Model cost</span><b>$0.10</b></div></div>
+<h4>What the browser showed</h4><p>Could not reach the form. www.lesleypt.co.uk no longer resolves in DNS. The apex lesleypt.co.uk now redirects to www.mindtheplate.com, which is outside the allowed hosts. No Wix contact page or &lt;select&gt; was available to test against.</p>
+<h4>Evidence</h4><pre class="ev">Run 1: goto https://www.lesleypt.co.uk/ → status 502, title &quot;&quot;, selectCount 0, waitFor select[data-testid=&quot;select-trigger&quot;] timed out after 20000ms. Run 2: body = &#x27;egress-proxy-mitm failed to connect to remote host &quot;www.lesleypt.co.uk&quot; dial tcp: lookup www.lesleypt.co.uk on 127.0.0.53:53: no such host&#x27; for both / and /contact. Run 3: https://lesleypt.co.uk/ → finalUrl &quot;https://www.mindtheplate.com/&quot;, status 403 (&quot;www.mindtheplate.com is not in the session&#x27;s egress allowlist&quot;). The user&#x27;s own log shows the agent reported success after select_dropdown_option but did not actually set the value. On Wix/React selects, that usually means the value was set in the DOM without the input/change events the framework listens for.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://www.lesleypt.co.uk/&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;});
+await page.locator(&#x27;a&#x27;, {hasText: /^\s*contact\s*$/i}).first().click();
+const sel = page.locator(&#x27;select[data-testid=&quot;select-trigger&quot;]&#x27;).first();
+await sel.evaluate(el =&gt; { el.selectedIndex = 3; }); // DOM-only set, no events
+await page.locator(&#x27;input&#x27;).first().click();
+return { value: await sel.inputValue() };</code></pre>
+<h4>Suggested change (not run)</h4><p>Not verified: the site is gone, so I couldn&#x27;t run a fix. On a native &lt;select&gt;, use Playwright&#x27;s locator.selectOption(&#x27;Nutrition&#x27;). It sets the value and fires input and change events, which React/Wix needs to keep the choice. Then read the value back with inputValue() instead of trusting the agent&#x27;s &quot;success&quot; message.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t reproduce this because the site is gone. www.lesleypt.co.uk no longer resolves (&quot;lookup www.lesleypt.co.uk: no such host&quot;), and lesleypt.co.uk now redirects to www.mindtheplate.com, so the Wix contact form isn&#x27;t there to test.
+
+Your log does show a real problem: `select_dropdown_option` reported success but the value didn&#x27;t stick. On Wix (React) forms this usually happens when the value is set in the DOM without the input/change events React listens for, so React puts the old value back. Plain Playwright `await page.locator(&#x27;select[data-testid=&quot;select-trigger&quot;]&#x27;).selectOption(&#x27;Nutrition&#x27;)` fires those events. Please check on 0.7.x or later and confirm by reading the value back with `inputValue()`. If it still fails, send a reachable URL with the same kind of form.</blockquote>
+<h4>Product signal</h4><p>After a dropdown selection, the agent should read the select&#x27;s value back and report failure if it didn&#x27;t change. That would stop silent &quot;success&quot; on React/Wix forms.</p>
+</article><article class="det" id="d19" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/3075">browser-use/browser-use #3075</a> · opened 2025-09-11 · closed · hosts: disclosure2.edinet-fsa.go.jp</p>
+<h3>Unable to Automate Search Form on Website</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>6</b></div><div><span class="k">Model cost</span><b>$0.24</b></div></div>
+<h4>What the browser showed</h4><p>With plain Playwright, the EDINET GeneXus form works. fill(&#x27;#W0018vD_KEYWORD&#x27;,&#x27;7092&#x27;) sets the value, and clicking #W0018BTNBTN_SEARCH goes to WEEE0030.aspx. With the default filing period, the results page shows &quot;EE0014E：該当するデータが存在しません&quot; (no matching data), so an agent could think nothing happened. With 全期間 (all periods) selected, the search returns 17 filings for 株式会社Fast Fitness Japan. I could not reproduce the reported failure where typing and clicking are ignored.</p>
+<h4>Evidence</h4><pre class="ev">Repro 1: status 200, title &quot;EDINET&quot;, kwCount 1, kwVisible true, valueAfterFill &quot;7092&quot;, search button found {id:&quot;W0018BTNBTN_SEARCH&quot;, val:&quot;検索&quot;}, iframes 1 (main frame only). Repro 2: the click triggered &quot;POST .../WEEK0010.aspx&quot; and then &quot;GET .../WEEE0030.aspx?bXVsPTcwOTIm...&quot;. The page text contained &quot;EE0014E：該当するデータが存在しません。 … レコードがありません。&quot; Fix run (final): query &quot;mul=7092&amp;...&amp;pfs=7&quot;, dateRows 17, pdfLinks 17, resultMs 2047, firstRow &quot;2025/11/14 16:05 半期報告書－第16期 … E35318 株式会社Ｆａｓｔ Ｆｉｔｎｅｓｓ Ｊａｐａｎ&quot;. The issue&#x27;s agent log shows input_text(#1) followed by click_element_by_index(#1), so it typed into and clicked the same element instead of a separate search button. Later it says the input field was &quot;not interactable by index&quot;, which suggests the DOM indexer, not the page, was the problem.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://disclosure2.edinet-fsa.go.jp/WEEK0010.aspx&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;});
+await page.waitForTimeout(2000);
+await page.fill(&#x27;#W0018vD_KEYWORD&#x27;, &#x27;7092&#x27;);
+await page.click(&#x27;#W0018BTNBTN_SEARCH&#x27;);
+await page.waitForTimeout(6000);
+const txt = await page.evaluate(()=&gt;document.body.innerText);
+return { url: page.url(), noData: /EE0014E/.test(txt) };</code></pre>
+<h4>Script that ran clean</h4><pre><code>const out = {};
+await page.goto(&#x27;https://disclosure2.edinet-fsa.go.jp/WEEK0010.aspx&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;, timeout:45000});
+const kw = page.locator(&#x27;#W0018vD_KEYWORD&#x27;);
+await kw.waitFor({state:&#x27;visible&#x27;});
+await kw.fill(&#x27;7092&#x27;);
+await page.locator(&#x27;select:has(option:text-is(&quot;全期間&quot;))&#x27;).first().selectOption({label:&#x27;全期間&#x27;});
+const t0 = Date.now();
+await page.click(&#x27;#W0018BTNBTN_SEARCH&#x27;);
+await page.waitForURL(/WEEE0030\.aspx/, {timeout:20000});
+// results grid is filled by a GeneXus postback after navigation; wait for it
+await page.waitForFunction(() =&gt; { const s=document.body&amp;&amp;document.body.innerText||&#x27;&#x27;; return /EE0014E/.test(s) || /\d{4}\/\d{2}\/\d{2}\s+\d{2}:\d{2}/.test(s); }, null, {timeout:60000}).catch(e=&gt;out.waitErr=e.message.slice(0,100));
+out.resultMs = Date.now()-t0;
+out.query = atob(decodeURIComponent(page.url().split(&#x27;?&#x27;)[1]));
+const txt = await page.evaluate(()=&gt;document.body.innerText);
+out.noData = /EE0014E/.test(txt);
+out.dateRows = (txt.match(/\d{4}\/\d{2}\/\d{2}\s+\d{2}:\d{2}/g)||[]).length;
+const i = txt.search(/\d{4}\/\d{2}\/\d{2}\s+\d{2}:\d{2}/);
+out.firstRow = i&gt;=0 ? txt.slice(i, i+160) : txt.slice(txt.indexOf(&#x27;提出日時&#x27;), txt.indexOf(&#x27;提出日時&#x27;)+300);
+out.pdfLinks = await page.locator(&#x27;a[href*=&quot;.pdf&quot;], a:has-text(&quot;PDF&quot;), img[alt*=&quot;PDF&quot;]&#x27;).count();
+return out;</code></pre><p>Target the input and button by their stable GeneXus IDs (#W0018vD_KEYWORD, #W0018BTNBTN_SEARCH), set the period select to 全期間 (all periods), then wait for the navigation to WEEE0030.aspx and for result rows or the EE0014E message. The search returns 17 filings for 7092.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t reproduce this with plain Playwright. GeneXus isn&#x27;t blocking automation on this page. `fill(&#x27;#W0018vD_KEYWORD&#x27;,&#x27;7092&#x27;)` sets the value, and clicking `#W0018BTNBTN_SEARCH` (検索) goes to `WEEE0030.aspx`. With the filing period set to 全期間 (all periods), that page returned 17 filings for 株式会社Fast Fitness Japan.
+
+Two things to check:
+1. Your log shows `input_text(#1)` and then `click_element_by_index(#1)`. The agent typed into and clicked the same element, so the search button was never pressed. Please retry on the latest browser-use version, or call those two IDs directly as a custom action.
+2. With the default period, my run returned `EE0014E：該当するデータが存在しません` (no matching data). Select 全期間 first, then wait for the results URL before reading the page.</blockquote>
+<h4>Product signal</h4><p>When an agent types into an element and then clicks the same index, it should get a warning. The docs should also explain that a page that &quot;remains static&quot; may have shown a server-side no-results message, using the EDINET EE0014E message as an example.</p>
+</article><article class="det" id="d20" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/2336">browser-use/browser-use #2336</a> · opened 2025-07-07 · closed · hosts: etiyamobile-production-bss.saas-demo.etycloudbss.com, etiyamobile-production-bss.saas-demo.etycl</p>
+<h3>browser-use 0.4.5 does not detect deeply nested &quot;Order Now&quot; button inside multiple open Shadow DOM layers</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>low</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.10</b></div></div>
+<h4>What the browser showed</h4><p>I couldn&#x27;t get the target page to load. Every navigation to the host came back HTTP 504 from our egress proxy because the TCP connection to the origin timed out, so there was no DOM and no shadow roots to inspect.</p>
+<h4>Evidence</h4><pre class="ev">Run 1: {&quot;status&quot;:504,&quot;title&quot;:&quot;&quot;,&quot;planCards&quot;:0,&quot;shadowHosts&quot;:0,&quot;pwOrderNowCount&quot;:0}. Run 2, body text from the 504: &quot;egress-proxy-mitm timed out connecting to remote host \&quot;etiyamobile-production-bss.saas-demo.etycloudbss.com\&quot;\ndial tcp 63.34.48.75:443: i/o timeout&quot;. The bare root also failed: &quot;dial tcp 34.243.190.237:443: i/o timeout&quot;, ~10s each. The demo host looks firewalled or offline from our network. Suggesting a framework cause rests only on the issue itself: the user&#x27;s log shows &quot;Step 1: Evaluating page with 0 interactive elements&quot;, and a maintainer replied &quot;We&#x27;re working on improvements here by using raw CDP without playwright to get all subtrees&quot;. I did not verify either point.</pre>
+<h4>Repro</h4><pre><code>const r = await page.goto(&#x27;https://etiyamobile-production-bss.saas-demo.etycloudbss.com/wsc-new-ui/&#x27;, {waitUntil:&#x27;domcontentloaded&#x27;, timeout:45000});
+await page.waitForTimeout(8000);
+const count = await page.getByRole(&#x27;button&#x27;, {name: /order now/i}).count();
+return { status: r.status(), title: await page.title(), body: (await page.evaluate(()=&gt;document.body.innerText)).slice(0,200), orderNow: count };</code></pre>
+<h4>Suggested change (not run)</h4><p>No verified fix, because the site was unreachable (TCP timeout to both origin IPs). Untested workaround: add a custom browser-use action that clicks with a Playwright locator, since Playwright CSS and role locators search inside open shadow roots, e.g. page.getByRole(&#x27;button&#x27;, {name: &#x27;Order Now&#x27;}).first().click(). Also wait for the plan cards to render before the first step, and upgrade to a browser-use release where DOM extraction was rewritten on CDP.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t reproduce this. From our cloud browser, the demo host times out at the TCP level (&quot;dial tcp 63.34.48.75:443: i/o timeout&quot;, HTTP 504), so it looks IP-restricted or offline from outside your network. Your log shows &quot;0 interactive elements&quot; on step 1, before any scrolling. That points at the agent&#x27;s page scan, not the button: either it ran before the web components rendered, or 0.4.5 doesn&#x27;t look inside nested shadow roots. Untested workaround: register a custom action that runs `await page.getByRole(&#x27;button&#x27;, {name: &#x27;Order Now&#x27;}).first().click()`. Playwright locators search inside open shadow roots, so that call can find the button. Also try a newer browser-use release; the maintainers moved DOM extraction to raw CDP. If you can make the host reachable, we can check this against the real page.</blockquote>
+<h4>Product signal</h4><p>If a navigation comes back as a proxy 504 or a connection timeout, flag it as &quot;target unreachable&quot; in the session result, so a network failure isn&#x27;t mistaken for an element-detection bug.</p>
+</article><article class="det" id="d21" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/3187">browser-use/browser-use #3187</a> · opened 2025-09-24 · closed · hosts: en.wikipedia.org, semantic-ui.com</p>
+<h3>Interaction Issue: Agent fails to scroll sidebar in multi-scrollable page</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>high</b></div><div><span class="k">Browser runs</span><b>3</b></div><div><span class="k">Model cost</span><b>$0.14</b></div></div>
+<h4>What the browser showed</h4><p>A page-level scroll (what the agent ran: scroll with frame_element_index 0) moves only the window. The left sidebar menu (.toc .ui.vertical.inverted.menu, which has its own overflow-y:auto) stays at scrollTop 0.</p>
+<h4>Evidence</h4><pre class="ev">At 1280x720, after window.scrollBy(0, 2 pages): {&quot;tocMenuSt&quot;: 0, &quot;winY&quot;: 2466}. The sidebar is its own scroll container: tocMenu {&quot;ovY&quot;:&quot;auto&quot;,&quot;sh&quot;:1813,&quot;ch&quot;:720,&quot;pos&quot;:&quot;static&quot;} inside .toc {&quot;pos&quot;:&quot;fixed&quot;,&quot;ovY&quot;:&quot;visible&quot;}. The page also has a hidden off-canvas scroller, &quot;ui vertical inverted sidebar menu left&quot; {&quot;vis&quot;:&quot;hidden&quot;,&quot;x&quot;:-260,&quot;sh&quot;:1828,&quot;ovY&quot;:&quot;auto&quot;}, which a generic scrollable-container search can pick by mistake. At the default ~513px-tall viewport, .toc measured clientHeight 0. Fix run: scrolling the visible menu element directly gave {&quot;menuSt&quot;:1093,&quot;winY&quot;:4266} (the window did not move). The wheel over main content then gave {&quot;menuSt&quot;:1093,&quot;winY&quot;:4986}, so the two regions scroll independently.</pre>
+<h4>Repro</h4><pre><code>await page.setViewportSize({width:1280,height:720});
+await page.goto(&#x27;https://semantic-ui.com/modules/dropdown.html#/definition&#x27;,{waitUntil:&#x27;load&#x27;});
+await page.evaluate(() =&gt; window.scrollBy(0, innerHeight*2));
+return await page.evaluate(() =&gt; ({winY:scrollY, tocMenuSt:document.querySelector(&#x27;.toc .ui.vertical.menu&#x27;).scrollTop}));</code></pre>
+<h4>Script that ran clean</h4><pre><code>await page.setViewportSize({width:1280,height:720});
+await page.goto(&#x27;https://semantic-ui.com/modules/dropdown.html#/definition&#x27;, {waitUntil:&#x27;load&#x27;, timeout:45000});
+await page.waitForTimeout(1000);
+// Option A: scroll the visible sidebar container directly (what an index-targeted scroll should do)
+const menu = page.locator(&#x27;.toc .ui.vertical.inverted.menu&#x27;);
+await menu.evaluate(el =&gt; el.scrollBy(0, el.clientHeight * 2));
+await page.waitForTimeout(300);
+const a = await page.evaluate(() =&gt; ({menuSt:document.querySelector(&#x27;.toc .ui.vertical.menu&#x27;).scrollTop, winY:scrollY}));
+// reset, Option B: wheel with the mouse over the sidebar
+await menu.evaluate(el =&gt; el.scrollTop = 0);
+const box = await menu.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + 300);
+await page.mouse.wheel(0, 720*2);
+await page.waitForTimeout(500);
+const b = await page.evaluate(() =&gt; ({menuSt:document.querySelector(&#x27;.toc .ui.vertical.menu&#x27;).scrollTop, winY:scrollY}));
+// then main content 1 page
+await page.mouse.move(800, 400);
+await page.mouse.wheel(0, 720);
+await page.waitForTimeout(500);
+const c = await page.evaluate(() =&gt; ({menuSt:document.querySelector(&#x27;.toc .ui.vertical.menu&#x27;).scrollTop, winY:scrollY}));
+return {elementScrollBy:a, wheelOverSidebar:b, wheelOverMain:c};</code></pre><p>Scroll the visible sidebar container directly (.toc .ui.vertical.inverted.menu, via element.scrollBy or the mouse wheel over its box) instead of the page. For the agent, the scroll action has to target an element inside the sidebar, such as a menu link&#x27;s index, and resolve its nearest visible scrollable ancestor. It must not use index 0 (the page), and it must skip the hidden off-canvas .ui.sidebar.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I reproduced this. In step 1 the agent called `scroll` with `frame_element_index: 0`, and index 0 means the whole page. A page scroll moved the window (scrollY 0→2466) but left the sidebar at scrollTop 0.
+
+The sidebar is a separate scroll container: `.toc .ui.vertical.inverted.menu` has overflow-y:auto, 1813px of content and 720px visible. Scrolling that element directly worked: the menu went to scrollTop 1093 and the window didn&#x27;t move. The wheel over the main content then scrolled only the page.
+
+There&#x27;s also a hidden off-canvas `.ui.sidebar.menu.left` (visibility:hidden, at x=-260) that container detection can pick by mistake.
+
+To fix it, have the agent scroll using the index of a sidebar link, not 0, and use a desktop viewport of at least 1280x720. At ~513px tall, `.toc` measured 0 height.</blockquote>
+<h4>Product signal</h4><p>When `scroll` gets no index or index 0, it should list the visible nested scroll containers in the agent&#x27;s page state (and skip hidden ones), so the model can target the sidebar and doesn&#x27;t fall back to scrolling the window.</p>
+</article><article class="det" id="d22" hidden>
+<p class="dm"><a href="https://github.com/microsoft/playwright/issues/42417">microsoft/playwright #42417</a> · opened 2026-08-26 · closed · hosts: yoast.com, phabricator.services.mozilla.com</p>
+<h3>[Bug]: Firefox never reports domcontentloaded for a document produced by an XSL transform</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.09</b></div></div>
+<h4>What the browser showed</h4><p>Could not reproduce: our cloud browser is Chromium only (157.0.8103.78), and Chromium does not have the bug. goto(https://yoast.com/sitemap_index.xml, {waitUntil:&#x27;domcontentloaded&#x27;}) resolved in 152ms with status 200, and waitForLoadState(&#x27;domcontentloaded&#x27;) resolved in 1ms. The reported Firefox/Juggler bug could not be exercised here.</p>
+<h4>Evidence</h4><pre class="ev">Repro run: {&quot;browser&quot;:&quot;chromium&quot;,&quot;version&quot;:&quot;157.0.8103.78&quot;,&quot;runs&quot;:[{&quot;waitUntil&quot;:&quot;domcontentloaded&quot;,&quot;ok&quot;:true,&quot;ms&quot;:152,&quot;status&quot;:200,&quot;ct&quot;:&quot;text/xml; charset=UTF-8&quot;},{&quot;waitUntil&quot;:&quot;load&quot;,&quot;ok&quot;:true,&quot;ms&quot;:33}],&quot;readyState&quot;:&quot;complete&quot;,&quot;hasXslPI&quot;:true,&quot;docEl&quot;:&quot;sitemapindex&quot;,&quot;wfls&quot;:{&quot;ok&quot;:true,&quot;ms&quot;:1}}. docEl &#x27;sitemapindex&#x27; means this Chromium did not apply the XSL transform at all, so it can&#x27;t stand in for Firefox&#x27;s transform path. Upstream patch page https://phabricator.services.mozilla.com/D321704 returned title &quot;Client Challenge&quot; / &quot;is verifying your browser...&quot;, which is a bot check. I did not try to get past it. A maintainer comment on the issue says the fix lands in Firefox (D321704) and rolls into Playwright via PR #43494.</pre>
+<h4>Repro</h4><pre><code>const out = { browser: browser.browserType().name(), version: browser.version(), runs: [] };
+const url = &#x27;https://yoast.com/sitemap_index.xml&#x27;;
+for (const waitUntil of [&#x27;domcontentloaded&#x27;, &#x27;load&#x27;]) {
+  const t = Date.now();
+  try {
+    const r = await page.goto(url, { waitUntil, timeout: 15000 });
+    out.runs.push({ waitUntil, ok: true, ms: Date.now() - t, status: r &amp;&amp; r.status(), ct: r &amp;&amp; r.headers()[&#x27;content-type&#x27;] });
+  } catch (e) { out.runs.push({ waitUntil, ok: false, ms: Date.now() - t, err: e.message.split(&#x27;\n&#x27;)[0] }); }
+}
+out.readyState = await page.evaluate(() =&gt; document.readyState);
+const t2 = Date.now();
+try { await page.waitForLoadState(&#x27;domcontentloaded&#x27;, { timeout: 5000 }); out.wfls = { ok: true, ms: Date.now() - t2 }; } catch (e) { out.wfls = { ok: false, err: e.message.split(&#x27;\n&#x27;)[0] }; }
+return out;</code></pre>
+<h4>Suggested change (not run)</h4><p>No verified fix: Firefox isn&#x27;t available on this platform. The real fix is upstream: a Firefox patch (D321704) picked up by Playwright PR #43494, so upgrade to the release that includes it. Until then, an untested workaround for Firefox on XSL-styled XML is waitUntil:&#x27;load&#x27; (the issue reports it resolves) or &#x27;commit&#x27;, then wait for a selector in the transformed DOM.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I couldn&#x27;t reproduce this on our side. Our cloud browser is Chromium only, and there `goto(..., {waitUntil:&#x27;domcontentloaded&#x27;})` on https://yoast.com/sitemap_index.xml resolved in 152ms with status 200, as you found. I also couldn&#x27;t open the upstream patch page because it served a bot check.
+
+Per the maintainers, this is a Firefox bug, fixed in D321704 and shipping through Playwright PR #43494. Upgrade to the Playwright release that includes that PR.
+
+Until then, I haven&#x27;t tested these in Firefox, but they should avoid the hang for XSL-styled XML:
+- Use `waitUntil: &#x27;load&#x27;`, which you report works.
+- Or use `waitUntil: &#x27;commit&#x27;`, then `await page.waitForSelector(&#x27;&lt;an element from your XSL output&gt;&#x27;)`.
+
+Also skip `waitForLoadState(&#x27;domcontentloaded&#x27;)` on those pages for now.</blockquote>
+<h4>Product signal</h4><p>Say in the docs which browser engines the platform supports. Customers would then know up front that engine-specific bugs like this Firefox/Juggler one can&#x27;t be reproduced or worked around on Chromium-only infrastructure.</p>
+</article><article class="det" id="d23" hidden>
+<p class="dm"><a href="https://github.com/microsoft/playwright/issues/35760">microsoft/playwright #35760</a> · opened 2025-04-26 · closed · hosts: foxnews.com</p>
+<h3>[Bug] Error when saving storageState (with IndexedDB)</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Not reproduced</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>3</b></div><div><span class="k">Model cost</span><b>$0.09</b></div></div>
+<h4>What the browser showed</h4><p>The error did not happen on our current Playwright/Chromium build. storageState({indexedDB:true}) worked on foxnews.com, including when we forced the exact trigger condition: an IndexedDB database with zero object stores.</p>
+<h4>Evidence</h4><pre class="ev">Run 1: goto https://foxnews.com returned status 200, title &quot;Fox News - Breaking News Updates | Latest News Headlines | Photos &amp; News Videos&quot;. indexedDB.databases() returned [] (our sandbox only allows foxnews.com, so third-party ad/tracker scripts that would create IDBs could not load). storageState({indexedDB:true}) returned ok:true with 2 origins. Run 2: we created a DB on the www.foxnews.com origin with no object stores and confirmed it: {&quot;dbs&quot;:[&quot;empty-store-db-test&quot;],&quot;stores&quot;:0}. storageState({indexedDB:true}) returned ok:true, idb:[{&quot;name&quot;:&quot;empty-store-db-test&quot;,&quot;stores&quot;:0}]. No &quot;storeNames parameter was empty&quot; error. Browser version 157.0.8103.78. The error comes from Playwright&#x27;s IndexedDB serializer calling db.transaction([]) on a DB with no stores (#35504). Newer Playwright releases skip such DBs, which matches the closed upstream issue.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://foxnews.com&#x27;);
+await page.evaluate(async()=&gt;{ const db = await new Promise((res,rej)=&gt;{const q=indexedDB.open(&#x27;empty-store-db-test&#x27;,1); q.onsuccess=()=&gt;res(q.result); q.onerror=()=&gt;rej(q.error);}); db.close(); });
+const s = await context.storageState({ indexedDB: true }); // throws &quot;storeNames parameter was empty&quot; on 1.51.0, succeeds on current
+return s.origins.map(o=&gt;({o:o.origin, idb:(o.indexedDB||[]).length}));</code></pre>
+<h4>Suggested change (not run)</h4><p>Upgrade Playwright past 1.51.0 (to 1.52 or later). The serializer now handles IndexedDB databases that have no object stores. Your code doesn&#x27;t need to change.</p>
+<h4>Reply drafted for the issue</h4><blockquote>This is a bug in Playwright 1.51.0, not in your code. Some third-party script on foxnews.com creates an IndexedDB database with no object stores. The 1.51 serializer then calls `db.transaction([])`, and Chromium rejects that with &quot;storeNames parameter was empty&quot;.
+
+I couldn&#x27;t reproduce it on our current Playwright build. I created a zero-store database on www.foxnews.com myself, and `storageState({indexedDB: true})` returned it without error (`{&quot;name&quot;:&quot;empty-store-db-test&quot;,&quot;stores&quot;:0}`).
+
+Fix: upgrade to Playwright 1.52 or later. If you&#x27;re stuck on 1.51 for now, call `storage_state()` without `indexed_db=True`. Cookies and localStorage are still saved that way.</blockquote>
+<h4>Product signal</h4><p>Show the Playwright version per session and add a known-issues note to the docs saying storageState({indexedDB:true}) fails on 1.51 when a page has an IndexedDB database with no object stores.</p>
+</article><article class="det" id="d24" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/2339">browser-use/browser-use #2339</a> · opened 2025-07-07 · closed · hosts: snap.berkeley.edu</p>
+<h3>Unable to recognize and interact with HTML5 &lt;canvas&gt;</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Working script verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>high</b></div><div><span class="k">Browser runs</span><b>5</b></div><div><span class="k">Model cost</span><b>$0.19</b></div></div>
+<h4>What the browser showed</h4><p>Snap! loads fine (HTTP 200, title &quot;Snap! 12.4.4&quot;), but the whole UI is drawn on one &lt;canvas id=&quot;world&quot;&gt;. The DOM has nothing to click: getByText(&#x27;Control&#x27;) returns 0 and only 1 element matches the usual interactive selectors. So an agent that only looks at the DOM sees &quot;0 interactive elements&quot;. Real mouse clicks at coordinates work.</p>
+<h4>Evidence</h4><pre class="ev">Repro: {&quot;status&quot;:200,&quot;title&quot;:&quot;Snap! 12.4.4&quot;,&quot;canvases&quot;:1,&quot;canvasIds&quot;:[&quot;world&quot;],&quot;interactive&quot;:1,&quot;ctrlByText&quot;:0}. In the isolated evaluate world, window.world was the &lt;canvas&gt; element (&quot;worldCtor&quot;:&quot;HTMLCanvasElement&quot;, &quot;ide&quot;:&quot;undefined&quot;) even though all 27 scripts returned 200. Snap&#x27;s own objects are only in the page&#x27;s main world. Fix run: reading the Morphic tree through addScriptTag gave the Control button at {&quot;x&quot;:145,&quot;y&quot;:41}. After page.mouse.click the category changed from &quot;motion&quot; to &quot;control&quot;. The &quot;when I am _&quot; hat was at {&quot;x&quot;:70,&quot;y&quot;:219}. After a mouse drag to the scripting area, the sprite&#x27;s scripts were [&quot;receiveInteraction&quot;]. The only failed network request was matomo analytics (blocked host), which doesn&#x27;t matter here.</pre>
+<h4>Repro</h4><pre><code>const r = await page.goto(&#x27;https://snap.berkeley.edu/snap/snap.html&#x27;,{waitUntil:&#x27;load&#x27;});
+await page.waitForTimeout(4000);
+const info = await page.evaluate(()=&gt;({interactive: document.querySelectorAll(&#x27;a,button,input,select,textarea,[role=button],[onclick]&#x27;).length, canvases: document.querySelectorAll(&#x27;canvas&#x27;).length}));
+return {status:r.status(), title: await page.title(), ...info, ctrlByText: await page.getByText(&#x27;Control&#x27;).count()};</code></pre>
+<h4>Script that ran clean</h4><pre><code>// Snap! draws everything on one &lt;canvas&gt;; read the Morphic tree in the page&#x27;s main world, then click by coordinates.
+const snap = async (fnBody) =&gt; {
+  await page.addScriptTag({content: `document.body.dataset.out = JSON.stringify((function(){${fnBody}})());`});
+  return JSON.parse(await page.evaluate(() =&gt; document.body.dataset.out));
+};
+await page.goto(&#x27;https://snap.berkeley.edu/snap/snap.html&#x27;, {waitUntil: &#x27;load&#x27;});
+await page.waitForFunction(() =&gt; document.querySelector(&#x27;#world&#x27;).width &gt; 0);
+await page.waitForTimeout(2000);
+const center = `function c(m){const b=m.bounds;return {x:Math.round((b.origin.x+b.corner.x)/2),y:Math.round((b.origin.y+b.corner.y)/2)};}`;
+const before = await snap(`${center} const ide=world.children[0];
+  const btn=ide.categories.children.find(b=&gt;b.category===&#x27;control&#x27;); return {cat: ide.currentCategory, ctrl: btn &amp;&amp; c(btn)};`);
+await page.mouse.click(before.ctrl.x, before.ctrl.y);
+await page.waitForTimeout(500);
+const after = await snap(`${center} const ide=world.children[0];
+  const blk=ide.palette.contents.children.find(m=&gt;m.selector===&#x27;receiveInteraction&#x27;);
+  return {cat: ide.currentCategory, hat: blk &amp;&amp; c(blk), hatText: blk &amp;&amp; blk.abstractBlockSpec &amp;&amp; blk.abstractBlockSpec(),
+          scripts: ide.currentSprite.scripts.children.length};`);
+// drag the &quot;when I am clicked&quot; hat into the scripting area
+const s = await snap(`const sa=world.children[0].spriteEditor.bounds; return {x:Math.round(sa.origin.x+150), y:Math.round(sa.origin.y+150)};`);
+await page.mouse.move(after.hat.x - 30, after.hat.y);
+await page.mouse.down();
+await page.mouse.move(s.x, s.y, {steps: 15});
+await page.mouse.up();
+await page.waitForTimeout(500);
+const final = await snap(`const ide=world.children[0]; return {scripts: ide.currentSprite.scripts.children.map(m=&gt;m.selector||m.constructor.name)};`);
+return {before, after, final};</code></pre><p>Stop relying on DOM elements. Get the on-screen positions of Snap&#x27;s Morphic widgets (category buttons, palette blocks, scripting area) by running a script in the page&#x27;s main world, then use real page.mouse clicks and drags at those coordinates. A vision model with a coordinate-click action would work the same way.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I reproduced this. Snap! renders its entire UI into one `&lt;canvas id=&quot;world&quot;&gt;`, so the DOM has no &quot;Control&quot; button: `getByText(&#x27;Control&#x27;)` returns 0, which is why you see &quot;0 interactive elements&quot;. Your models can see the screenshot, but in this browser-use version (0.2.6) they can only click elements found in the DOM, so they can&#x27;t act on what they see. What worked for me was driving Snap by coordinates. I read the widget positions from Snap&#x27;s Morphic tree in the page&#x27;s main world (the IDE is at `world.children[0]`), then used real mouse input. `page.mouse.click(145,41)` selected Control. Dragging the &quot;when I am clicked&quot; hat from (70,219) into the scripting area added it to the sprite&#x27;s scripts (`[&quot;receiveInteraction&quot;]`). Script attached. In browser-use, you could add a custom action that does a coordinate click or drag.</blockquote>
+<h4>Product signal</h4><p>Offer a built-in coordinate click/drag action driven by the screenshot, and have the agent warn when a page is mostly one large canvas, so canvas apps don&#x27;t silently show &quot;0 interactive elements&quot;.</p>
+</article></div>
+</section>
+
+<div class="layout">
+<div class="content">
+  <h2 id="why">Why start with the repro</h2>
+  <p class="point">Most automation tickets arrive as a paragraph and a stack trace. The slow part is getting from that to a browser showing the same failure, on the same site, so the cause is a fact instead of a guess. Doing that first, every time, is what makes the reply useful and the pattern counts trustworthy.</p>
+
+  <h2 id="funnel">From report to working fix</h2>
+  <svg viewBox="0 0 640 176" role="img" aria-label="Funnel from issues picked to working scripts verified" class="funnel"><text x="0" y="20" class="fl">Issues picked</text><rect x="220" y="0" width="360.0" height="30" rx="6" fill="var(--ink)"/><text x="590.0" y="20" class="fn">24</text><text x="0" y="64" class="fl">Repro ran on a cloud browser</text><rect x="220" y="44" width="360.0" height="30" rx="6" fill="var(--ink-2)"/><text x="590.0" y="64" class="fn">24</text><text x="0" y="108" class="fl">Failure shown, fully or in part</text><rect x="220" y="88" width="225.0" height="30" rx="6" fill="var(--ink-2)"/><text x="455.0" y="108" class="fn">15</text><text x="0" y="152" class="fl">Working script verified</text><rect x="220" y="132" width="225.0" height="30" rx="6" fill="var(--green)"/><text x="455.0" y="152" class="fn">15</text></svg>
+  <p class="note">6 snippets were refused by the safety checks before reaching a browser. One tried a login page; the other five only read the browser's user agent to log its version, so that rule was too strict and now blocks only attempts to change the browser's identity.</p>
+
+  <h2 id="patterns">What keeps breaking</h2>
+  <div class="seg" role="radiogroup" aria-label="Filter the board by cause"><button type="button" role="radio" aria-checked="true" data-c="all">All&nbsp; <span>24</span></button><button type="button" role="radio" aria-checked="false" data-c="framework_or_library_bug">Library bug&nbsp; <span>15</span></button><button type="button" role="radio" aria-checked="false" data-c="selector_or_timing">Selector or timing&nbsp; <span>3</span></button><button type="button" role="radio" aria-checked="false" data-c="user_code_error">Error in the user&#x27;s script&nbsp; <span>2</span></button><button type="button" role="radio" aria-checked="false" data-c="not_enough_info">Not enough to go on&nbsp; <span>2</span></button><button type="button" role="radio" aria-checked="false" data-c="browser_env_difference">Browser environment&nbsp; <span>1</span></button><button type="button" role="radio" aria-checked="false" data-c="page_changed_since_report">Page changed since report&nbsp; <span>1</span></button></div>
+  <div class="scroll"><table class="t"><thead><tr><th>Cause</th><th>Issues</th><th>Script verified</th></tr></thead><tbody><tr><td>Library bug</td><td class="n">15</td><td class="n">10</td></tr><tr><td>Selector or timing</td><td class="n">3</td><td class="n">3</td></tr><tr><td>Error in the user&#x27;s script</td><td class="n">2</td><td class="n">2</td></tr><tr><td>Not enough to go on</td><td class="n">2</td><td class="n">0</td></tr><tr><td>Browser environment</td><td class="n">1</td><td class="n">0</td></tr><tr><td>Page changed since report</td><td class="n">1</td><td class="n">0</td></tr></tbody></table></div>
+  <h3 style="font:300 22px/1.2 var(--serif);margin:28px 0 10px">Product and docs signals, one per issue</h3>
+  <ul class="signals"><li><b>Library bug</b>: Add a docs recipe and an agent-level fallback for elements inside a shadow root within an iframe, using Playwright frameLocator plus locators that go into shadow roots, since agents that query the DOM themselves miss these elements. <a href="https://github.com/browser-use/browser-use/issues/3810" class="n">#3810</a></li><li><b>Library bug</b>: Make one downloads setting both accept and save downloads, and log the saved file path (or a warning that the file is only temporary) after every download event, so a stray temp-file name can&#x27;t pass as success. <a href="https://github.com/browser-use/browser-use/issues/1913" class="n">#1913</a></li><li><b>Selector or timing</b>: Let users give the agent a &quot;ready&quot; condition (a selector or text that must be visible) that the DOM capture step waits for, and document that minimum_wait_page_load_time doesn&#x27;t affect DOM capture. <a href="https://github.com/browser-use/browser-use/issues/3972" class="n">#3972</a></li><li><b>Library bug</b>: Add a docs section and a default browser policy for JavaScript dialogs (auto-accept/dismiss with logging, configurable per session) so a dialog can&#x27;t block input events and stall an agent step. <a href="https://github.com/browser-use/browser-use/issues/2951" class="n">#2951</a></li><li><b>Library bug</b>: Paint-order filtering should respect negative z-index layers, and elements with a pointer cursor and tabindex ≥ 0 should stay clickable even when their accessibility role is generic. The docs should also list paint_order_filtering=False as a troubleshooting step. <a href="https://github.com/browser-use/browser-use/issues/3716" class="n">#3716</a></li><li><b>Selector or timing</b>: When the DOM snapshot comes back empty but the screenshot doesn&#x27;t, the agent should automatically wait and retry until the page has rendered, instead of handing the model an empty element list it can&#x27;t recover from. <a href="https://github.com/browser-use/browser-use/issues/4306" class="n">#4306</a></li><li><b>Library bug</b>: Have the agent recognise when a page calls window.print(), suppress the native dialog and offer a built-in &quot;save page as PDF&quot; action through Page.printToPDF, so it doesn&#x27;t freeze on print prompts. <a href="https://github.com/browser-use/browser-use/issues/3459" class="n">#3459</a></li><li><b>Library bug</b>: Trace/HAR recording should mark resources whose body couldn&#x27;t be captured (with the protocol error) instead of silently dropping them, so missing-CSS traces can be diagnosed without patching harTracer. Our docs should also say which browser engines the cloud offers. <a href="https://github.com/microsoft/playwright/issues/40499" class="n">#40499</a></li><li><b>Library bug</b>: Playwright&#x27;s fill() should focus the nearest contenteditable ancestor, or throw, when the target can&#x27;t take focus; until it does, the fill() docs should say to target the editing host for rich-text editors inside iframes. <a href="https://github.com/microsoft/playwright/issues/43483" class="n">#43483</a></li><li><b>Error in the user&#x27;s script</b>: The screenshot docs should say that element screenshots inside an iframe are clipped by the iframe and its parent elements, and show the workaround of rendering the frame&#x27;s content as its own page. <a href="https://github.com/microsoft/playwright/issues/38699" class="n">#38699</a></li><li><b>Library bug</b>: Offer WebKit as a selectable cloud browser engine and make each run report which engine and version it used, so WebKit-only font and rendering regressions can be reproduced instead of quietly falling back to Chromium. <a href="https://github.com/microsoft/playwright/issues/42986" class="n">#42986</a></li><li><b>Browser environment</b>: Add a codec-support table to the docs (bundled Chromium vs channel=&quot;chrome&quot;) and show a one-line warning when a page fails MediaSource.isTypeSupported for H.264/AAC, so &quot;video won&#x27;t play&quot; tickets point straight to channel=&quot;chrome&quot;. <a href="https://github.com/microsoft/playwright/issues/38426" class="n">#38426</a></li><li><b>Error in the user&#x27;s script</b>: Add a docs recipe for opening a direct download URL (goto plus expect_download, catching &quot;Download is starting&quot;), and make the error message point to it so people stop reporting this as a bug. <a href="https://github.com/microsoft/playwright-python/issues/3081" class="n">#3081</a></li><li><b>Not enough to go on</b>: The docs should show that waitUntil &#x27;load&#x27; and &#x27;networkidle&#x27; also wait on third-party iframes such as YouTube embeds, and recommend &#x27;domcontentloaded&#x27; plus a selector wait. A debug option that lists requests still open when navigation times out would help too. <a href="https://github.com/puppeteer/puppeteer/issues/14061" class="n">#14061</a></li><li><b>Selector or timing</b>: The getting-started docs should demo against a stable fixture page instead of a live third-party autocomplete widget, or at least add a note and a fallback for when the dropdown doesn&#x27;t render. <a href="https://github.com/puppeteer/puppeteer/issues/13807" class="n">#13807</a></li><li><b>Library bug</b>: The interactive-element serializer should drop nodes inside `[inert]` subtrees and nodes clipped outside the viewport or their overflow container, since agents can&#x27;t actually use them. <a href="https://github.com/browser-use/browser-use/issues/3386" class="n">#3386</a></li><li><b>Not enough to go on</b>: If agent logs showed the redirect chain and any failed navigation or asset requests, a &quot;blank page&quot; report would show the real cause, like a blocked redirect target, instead of the agent scrolling and refreshing for ten steps. <a href="https://github.com/browser-use/browser-use/issues/1697" class="n">#1697</a></li><li><b>Page changed since report</b>: After a dropdown selection, the agent should read the select&#x27;s value back and report failure if it didn&#x27;t change. That would stop silent &quot;success&quot; on React/Wix forms. <a href="https://github.com/browser-use/browser-use/issues/2867" class="n">#2867</a></li><li><b>Library bug</b>: When an agent types into an element and then clicks the same index, it should get a warning. The docs should also explain that a page that &quot;remains static&quot; may have shown a server-side no-results message, using the EDINET EE0014E message as an example. <a href="https://github.com/browser-use/browser-use/issues/3075" class="n">#3075</a></li><li><b>Library bug</b>: If a navigation comes back as a proxy 504 or a connection timeout, flag it as &quot;target unreachable&quot; in the session result, so a network failure isn&#x27;t mistaken for an element-detection bug. <a href="https://github.com/browser-use/browser-use/issues/2336" class="n">#2336</a></li><li><b>Library bug</b>: When `scroll` gets no index or index 0, it should list the visible nested scroll containers in the agent&#x27;s page state (and skip hidden ones), so the model can target the sidebar and doesn&#x27;t fall back to scrolling the window. <a href="https://github.com/browser-use/browser-use/issues/3187" class="n">#3187</a></li><li><b>Library bug</b>: Say in the docs which browser engines the platform supports. Customers would then know up front that engine-specific bugs like this Firefox/Juggler one can&#x27;t be reproduced or worked around on Chromium-only infrastructure. <a href="https://github.com/microsoft/playwright/issues/42417" class="n">#42417</a></li><li><b>Library bug</b>: Show the Playwright version per session and add a known-issues note to the docs saying storageState({indexedDB:true}) fails on 1.51 when a page has an IndexedDB database with no object stores. <a href="https://github.com/microsoft/playwright/issues/35760" class="n">#35760</a></li><li><b>Library bug</b>: Offer a built-in coordinate click/drag action driven by the screenshot, and have the agent warn when a page is mostly one large canvas, so canvas apps don&#x27;t silently show &quot;0 interactive elements&quot;. <a href="https://github.com/browser-use/browser-use/issues/2339" class="n">#2339</a></li></ul>
+
+  <h2 id="how">How it works</h2>
+  <p class="point">A code filter picks issues that name a public site, include code and describe a failure. For each one the agent gets one cloud browser whose network allowlist holds only the hosts in the issue. It writes Playwright JavaScript that runs inside the browser's VM, never on the runner. Every snippet passes a read-only check first. The harness, not the model, decides whether a fix is verified.</p>
+</div>
+<aside class="side" aria-label="About this build">
+  <nav aria-label="On this page"><a href="#board-h">Every issue</a><a href="#why">Why start with the repro</a><a href="#funnel">From report to working fix</a><a href="#patterns">What keeps breaking</a><a href="#how">How it works</a></nav>
+  <div><h3>Data</h3><p>Real public GitHub issues from browser-use, Playwright, Playwright for Python and Puppeteer. 116 passed a code filter, a batched Claude triage kept 31 that could be tried on a public site without logging in, and the newest 24 across repos and failure types are in data/issues.json. Browsers ran on Kernel; the agent ran on claude-opus-5-5. Nothing is synthetic, except one issue whose site could not be reached, where the agent rebuilt the markup. Model spend: $3.07 for the agent, $0.89 for triage.</p></div>
+  <div><h3>Run it yourself</h3><p>Needs ANTHROPIC_API_KEY and KERNEL_API_KEY.</p><pre>pip install anthropic kernel
+python scripts/collect_issues.py
+python run.py</pre><p>As an MCP server:</p><pre>python -m repro_agent.mcp_server</pre></div>
+  <div><a class="pill" href="https://github.com/pg2342-hub/browser-repro-agent">Code on GitHub</a></div>
+</aside>
+</div>
+</main>
+<script>
+const tiles=[...document.querySelectorAll('.tile')];
+tiles.forEach(t=>t.addEventListener('click',()=>{
+ tiles.forEach(x=>x.setAttribute('aria-current',String(x===t)));
+ document.querySelectorAll('.det').forEach(d=>d.hidden=d.id!=='d'+t.dataset.i);
+}));
+const seg=[...document.querySelectorAll('.seg button')];
+seg.forEach(b=>b.addEventListener('click',()=>{
+ seg.forEach(x=>x.setAttribute('aria-checked',String(x===b)));
+ tiles.forEach(t=>t.hidden=!(b.dataset.c==='all'||t.dataset.cause===b.dataset.c));
+}));
+const first=document.querySelector('.tile.o-fixed')||tiles[0]; first&&first.click();
+</script><!-- demo-chrome --><footer class="demo-foot"><span>A working build by <a href="https://pranavgudise.dev/">Pranav Gudise</a>. Synthetic or public data only.</span><a href="https://github.com/pg2342-hub/browser-repro-agent">github.com/pg2342-hub/browser-repro-agent</a></footer><!-- /demo-chrome -->
+</body></html>
