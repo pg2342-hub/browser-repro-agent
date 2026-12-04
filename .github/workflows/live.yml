@@ -1,0 +1,44 @@
+name: live run
+# Push a change to .github/triggers/live.txt to run the agent on real issues with real Claude
+# and Kernel calls. Lines in the trigger file:
+#   collect=yes      re-pick issues from GitHub first (otherwise reuse data/issues.json)
+#   limit=24         how many issues to collect
+#   only=123 456     re-run selected issue numbers only
+on:
+  push:
+    paths: [".github/triggers/live.txt"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: live, cancel-in-progress: false}
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install "anthropic>=2.17" "kernel>=0.159"
+      - name: Collect issues
+        run: |
+          if [ ! -f data/issues.json ] || grep -q 'collect=yes' .github/triggers/live.txt; then
+            python scripts/collect_issues.py --limit $(grep -oP 'limit=\K\d+' .github/triggers/live.txt || echo 24)
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run the agent
+        run: |
+          ONLY=$(grep -oP 'only=\K[\d ]+' .github/triggers/live.txt || true)
+          if [ -n "$ONLY" ]; then python run.py --only $ONLY; else python run.py; fi
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KERNEL_API_KEY: ${{ secrets.KERNEL_API_KEY }}
+      - run: python scripts/build_demo.py
+      - name: Commit the run
+        run: |
+          git config user.name "Pranav Gudise"
+          git config user.email "273664482+pg2342-hub@users.noreply.github.com"
+          git add data runs docs
+          git commit -m "Live run" || exit 0
+          git pull --rebase origin main && git push origin HEAD:main
