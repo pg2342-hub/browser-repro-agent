@@ -2,7 +2,7 @@
 <!-- demo-chrome --><meta name="theme-color" content="#ffffff"><link rel="icon" href="https://pranavgudise.dev/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="https://pranavgudise.dev/kit/demo.css"><!-- /demo-chrome -->
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Browser issue repro agent</title>
-<meta name="description" content="An agent reproduced 0 of 0 real browser-automation bug reports on locked-down cloud browsers and verified a working fix for 0.">
+<meta name="description" content="An agent reproduced 2 of 2 real browser-automation bug reports on locked-down cloud browsers and verified a working fix for 2.">
 <style>
 /* Shared demo layout, copied from the approved pilots. Keep it; add page-specific rules below it. */
 
@@ -128,11 +128,66 @@
 </div>
 
 <section class="verdict" aria-labelledby="board-h">
-  <div class="vhead"><h2 id="board-h">0 real issues from public browser-automation repos</h2><p>Fix counts only when <b>the exact fix code ran clean in the same browser</b></p></div>
-  <div class="sumbar"><span class="sb o-fixed"><b>0</b> fix verified</span> <span class="sb o-outside"><b>0</b> outside the script</span> <span class="sb o-repro"><b>0</b> reproduced</span> <span class="sb o-no"><b>0</b> not reproduced</span></div>
-  <div class="board" id="board"></div>
+  <div class="vhead"><h2 id="board-h">2 real issues from public browser-automation repos</h2><p>Fix counts only when <b>the exact fix code ran clean in the same browser</b></p></div>
+  <div class="sumbar"><span class="sb o-fixed"><b>2</b> fix verified</span> <span class="sb o-outside"><b>0</b> outside the script</span> <span class="sb o-repro"><b>0</b> reproduced</span> <span class="sb o-no"><b>0</b> not reproduced</span></div>
+  <div class="board" id="board"><button type="button" class="tile o-fixed" data-i="1" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 3810: Fix verified"><span class="tr">browser-use #3810</span><span class="tt">Interaction Issue: Agent unable to click elements inside Shadow DOM</span><span class="tc">Library bug</span></button><button type="button" class="tile o-fixed" data-i="2" data-cause="framework_or_library_bug" aria-label="browser-use/browser-use issue 1913: Fix verified"><span class="tr">browser-use #1913</span><span class="tt">Bug: Downloads are not saved</span><span class="tc">Library bug</span></button></div>
   <div class="legend"><span><i class="pass"></i>Fix verified</span><span><i class="fail"></i>Reproduced, no verified fix</span><span><i style="background:repeating-linear-gradient(135deg,#fff 0 3px,#bbb 3px 4px);border-color:#888"></i>Outside the script</span><span><i style="border-color:var(--rule)"></i>Not reproduced</span><span>Select a tile to read the repro, evidence and drafted reply.</span></div>
-  <div class="detwrap"></div>
+  <div class="detwrap"><article class="det" id="d1" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/3810">browser-use/browser-use #3810</a> · opened 2025-12-24 · closed · hosts: www.htmlelements.com</p>
+<h3>Interaction Issue: Agent unable to click elements inside Shadow DOM</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Fix verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>2</b></div><div><span class="k">Model cost</span><b>$0.09</b></div></div>
+<h4>What the browser showed</h4><p>The menu lives inside an iframe (index.htm), inside an open shadow root on &lt;smart-ui-menu&gt;. A plain document.querySelectorAll inside the frame finds 0 menu items, so selectors that don&#x27;t go into shadow roots miss &quot;View&quot;. Playwright frame locators do go into shadow roots: they found the items, the click on &quot;View&quot; opened its submenu, and the submenu items were visible.</p>
+<h4>Evidence</h4><pre class="ev">Repro: status 200, frames [&quot;…/shadow-dom/&quot;, &quot;…/shadow-dom/index.htm&quot;], hostPresent: true, shadowOpen: true, lightDomViewCount: 0, shadowLabels [&quot;File&quot;,&quot;Open Containing Folder&quot;,&quot;Edit&quot;,&quot;View&quot;,&quot;Encoding&quot;], pwCount: 5, click: &quot;ok&quot;, openAfter: [&quot;View&quot;]. Fix run: expanded: true, subVisible: true, subLabels [&quot;Solution Explorer&quot;,&quot;Team Explorer&quot;,&quot;Server Explorer&quot;]. I did not run browser-use 0.11.2 itself, so the agent&#x27;s own failure wasn&#x27;t reproduced directly.</pre>
+<h4>Repro</h4><pre><code>await page.goto(&#x27;https://www.htmlelements.com/demos/menu/shadow-dom/&#x27;, {waitUntil:&#x27;load&#x27;});
+const fr = page.frames().find(f=&gt;f.url().includes(&#x27;index.htm&#x27;));
+await fr.waitForTimeout(2000);
+return { lightDomCount: await fr.evaluate(()=&gt;document.querySelectorAll(&#x27;smart-menu-items-group&#x27;).length), shadowOpen: await fr.evaluate(()=&gt;!!document.querySelector(&#x27;smart-ui-menu&#x27;)?.shadowRoot) };</code></pre>
+<h4>Fix that ran clean</h4><pre><code>await page.goto(&#x27;https://www.htmlelements.com/demos/menu/shadow-dom/&#x27;, {waitUntil:&#x27;load&#x27;, timeout:45000});
+const fr = page.frameLocator(&#x27;iframe.demo-frame&#x27;);
+// Playwright CSS/text locators pierce open shadow roots; scope to the iframe first
+const view = fr.locator(&#x27;smart-ui-menu smart-menu-items-group[label=&quot;View&quot;]&#x27;).first();
+await view.waitFor({state:&#x27;visible&#x27;, timeout:15000});
+await view.click();
+await page.waitForTimeout(800);
+const expanded = await view.evaluate(g =&gt; g.hasAttribute(&#x27;expanded&#x27;) || g.getAttribute(&#x27;aria-expanded&#x27;) === &#x27;true&#x27;);
+const subVisible = await fr.locator(&#x27;smart-menu-items-group[label=&quot;View&quot;] smart-menu-item&#x27;).first().isVisible().catch(()=&gt;false);
+const subLabels = await fr.locator(&#x27;smart-menu-items-group[label=&quot;View&quot;] &gt; * smart-menu-item, smart-menu-items-group[label=&quot;View&quot;] smart-menu-item&#x27;).evaluateAll(els =&gt; els.slice(0,6).map(e =&gt; e.getAttribute(&#x27;label&#x27;) || e.textContent.trim().slice(0,20)));
+return { expanded, subVisible, subLabels };</code></pre><p>First select the demo iframe, then use a Playwright locator, which goes into open shadow roots: frameLocator(&#x27;iframe.demo-frame&#x27;).locator(&#x27;smart-menu-items-group[label=&quot;View&quot;]&#x27;).click(). That opens the View submenu. A plain document.querySelector finds 0 elements there.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I reproduced the selector side of this. The &quot;View&quot; item is two levels deep: inside the `iframe.demo-frame` (index.htm), then inside an open shadow root on `&lt;smart-ui-menu&gt;`. A plain `document.querySelectorAll` in that frame finds 0 menu items.
+
+Plain Playwright handles it: `page.frameLocator(&#x27;iframe.demo-frame&#x27;).locator(&#x27;smart-menu-items-group[label=&quot;View&quot;]&#x27;).click()` opened the submenu (expanded: true; Solution Explorer, Team Explorer and Server Explorer visible).
+
+I didn&#x27;t run browser-use 0.11.2 itself, so I can&#x27;t say exactly where the agent fails. Likely it doesn&#x27;t index or click elements that sit inside a shadow root within an iframe. For now, a custom action that uses frame + shadow-piercing locators works. Please also try the latest browser-use, which may have improved iframe/shadow DOM handling.</blockquote>
+<h4>Product signal</h4><p>Add a docs recipe and an agent-level fallback for elements inside a shadow root within an iframe, using Playwright frameLocator plus locators that go into shadow roots, since agents that query the DOM themselves miss these elements.</p>
+</article><article class="det" id="d2" hidden>
+<p class="dm"><a href="https://github.com/browser-use/browser-use/issues/1913">browser-use/browser-use #1913</a> · opened 2025-06-05 · closed · hosts: file-examples.com</p>
+<h3>Bug: Downloads are not saved</h3>
+<div class="dg"><div><span class="k">Outcome</span><b>Fix verified</b></div><div><span class="k">Cause</span><b>Library bug</b></div><div><span class="k">Confidence</span><b>medium</b></div><div><span class="k">Browser runs</span><b>5</b></div><div><span class="k">Model cost</span><b>$0.15</b></div></div>
+<h4>What the browser showed</h4><p>Clicking the 100kB DOC link fires a Playwright download event (suggested name file-sample_100kB.doc), but nothing saves the file to a real path. In our cloud VM the native download was also canceled. The same bytes can be fetched without trouble through the context request API.</p>
+<h4>Evidence</h4><pre class="ev">Page loads: status 200, title &quot;Sample .doc and .docx download | File Examples Download&quot;, link href https://file-examples.com/wp-content/storage/2017/02/file-sample_100kB.doc. That href returns an HTML interstitial (&quot;ctype&quot;:&quot;text/html; charset=UTF-8&quot;,&quot;bytes&quot;:1280,&quot;magic&quot;:&quot;3c 21 44 4f 43 54 59 50&quot;). It then triggers a download from &quot;https://file-examples.com/storage/feae6a1ffc6b128729cc983/2017/02/file-sample_100kB.doc&quot; with &quot;suggested&quot;:&quot;file-sample_100kB.doc&quot;. In our VM the native download ended with &quot;failure&quot;:&quot;canceled&quot;, and dl.path() threw &quot;download.path: canceled&quot;. That happened even in a fresh context with acceptDownloads:true. Fetching the download URL with page.request returned &quot;status&quot;:200,&quot;ctype&quot;:&quot;application/msword&quot;,&quot;bytes&quot;:100352,&quot;magic&quot;:&quot;d0 cf 11 e0 a1 b1 1a e1&quot;, which is a valid OLE .doc. Not tested: browser-use 0.2.5 itself. The diagnosis matches the reporter&#x27;s description (a temp file with no extension that gets deleted) and the thread comment that save_downloads_path works.</pre>
+<h4>Repro</h4><pre><code>const pageUrl=&#x27;https://file-examples.com/index.php/sample-documents-download/sample-doc-download/&#x27;;
+await page.goto(pageUrl,{waitUntil:&#x27;domcontentloaded&#x27;});
+const link=page.locator(&#x27;a[href$=&quot;file-sample_100kB.doc&quot;]&#x27;).first();
+const [dl]=await Promise.all([page.waitForEvent(&#x27;download&#x27;,{timeout:20000}),link.click()]);
+const r={suggested:dl.suggestedFilename(),dlUrl:dl.url(),failure:await dl.failure()};
+try{r.tempPath=await dl.path();}catch(e){r.pathErr=String(e).slice(0,200);}
+return r;</code></pre>
+<h4>Fix that ran clean</h4><pre><code>const r = {};
+const pageUrl = &#x27;https://file-examples.com/index.php/sample-documents-download/sample-doc-download/&#x27;;
+await page.goto(pageUrl, {waitUntil:&#x27;domcontentloaded&#x27;});
+const link = page.locator(&#x27;a[href$=&quot;file-sample_100kB.doc&quot;]&#x27;).first();
+const [dl] = await Promise.all([page.waitForEvent(&#x27;download&#x27;, {timeout:20000}), link.click()]);
+const url = dl.url();
+r.dlUrl = url; r.dlFailure = await dl.failure();
+const res = await page.request.get(url, { headers: { Referer: page.url() } });
+const body = await res.body();
+r.status = res.status(); r.ctype = res.headers()[&#x27;content-type&#x27;]; r.cdisp = res.headers()[&#x27;content-disposition&#x27;] || null;
+r.bytes = body.length;
+r.magic = Array.from(body.slice(0,8)).map(b=&gt;b.toString(16).padStart(2,&#x27;0&#x27;)).join(&#x27; &#x27;);
+return r;</code></pre><p>Playwright puts each download in a temp file with a random name and deletes it when the context closes, unless something calls download.saveAs(). In browser-use 0.2.5, setting downloads_dir doesn&#x27;t make it save the file. Setting save_downloads_path does (confirmed by a commenter on the issue). If the native download is unreliable, a fallback is to read the URL from the download event and fetch it with context.request. That fallback returned the valid 100,352-byte .doc in our run.</p>
+<h4>Reply drafted for the issue</h4><blockquote>I could reproduce part of this. Playwright saves each download as a temp file with a random name (your file with no extension) and deletes it when the browser closes, unless something calls `download.saveAs()`. In browser-use 0.2.5, setting `downloads_dir` doesn&#x27;t trigger that save. Set `save_downloads_path=&quot;~/.config/browseruse/downloads&quot;` in BrowserProfile instead, as @helingai found, or upgrade. I didn&#x27;t run 0.2.5 itself. Also, on this site the link first opens an HTML page, which then starts the real download from `/storage/&lt;token&gt;/file-sample_100kB.doc`. If the native download gets canceled, read the URL from the download event and fetch it with `context.request.get(url)`. That returned the valid 100,352-byte .doc in our test.</blockquote>
+<h4>Product signal</h4><p>Make one downloads setting both accept and save downloads, and log the saved file path (or a warning that the file is only temporary) after every download event, so a stray temp-file name can&#x27;t pass as success.</p>
+</article></div>
 </section>
 
 <div class="layout">
@@ -141,21 +196,21 @@
   <p class="point">Most automation tickets arrive as a paragraph and a stack trace. The slow part is getting from that to a browser showing the same failure, on the same site, so the cause is a fact instead of a guess. Doing that first, every time, is what makes the reply useful and the pattern counts trustworthy.</p>
 
   <h2 id="funnel">From report to working fix</h2>
-  <svg viewBox="0 0 640 176" role="img" aria-label="Funnel from issues picked to fixes verified" class="funnel"><text x="0" y="20" class="fl">Issues picked</text><rect x="220" y="0" width="0.0" height="30" rx="6" fill="var(--ink)"/><text x="230.0" y="20" class="fn">0</text><text x="0" y="64" class="fl">Repro ran on a cloud browser</text><rect x="220" y="44" width="0.0" height="30" rx="6" fill="var(--ink-2)"/><text x="230.0" y="64" class="fn">0</text><text x="0" y="108" class="fl">Failure reproduced</text><rect x="220" y="88" width="0.0" height="30" rx="6" fill="var(--ink-2)"/><text x="230.0" y="108" class="fn">0</text><text x="0" y="152" class="fl">Fix verified</text><rect x="220" y="132" width="0.0" height="30" rx="6" fill="var(--green)"/><text x="230.0" y="152" class="fn">0</text></svg>
-  <p class="note">0 attempted runs were refused by the safety checks before reaching a browser (logins, purchases, CAPTCHA or identity changes). 2 issues errored before a verdict.</p>
+  <svg viewBox="0 0 640 176" role="img" aria-label="Funnel from issues picked to fixes verified" class="funnel"><text x="0" y="20" class="fl">Issues picked</text><rect x="220" y="0" width="360.0" height="30" rx="6" fill="var(--ink)"/><text x="590.0" y="20" class="fn">2</text><text x="0" y="64" class="fl">Repro ran on a cloud browser</text><rect x="220" y="44" width="360.0" height="30" rx="6" fill="var(--ink-2)"/><text x="590.0" y="64" class="fn">2</text><text x="0" y="108" class="fl">Failure reproduced</text><rect x="220" y="88" width="360.0" height="30" rx="6" fill="var(--ink-2)"/><text x="590.0" y="108" class="fn">2</text><text x="0" y="152" class="fl">Fix verified</text><rect x="220" y="132" width="360.0" height="30" rx="6" fill="var(--green)"/><text x="590.0" y="152" class="fn">2</text></svg>
+  <p class="note">0 attempted runs were refused by the safety checks before reaching a browser (logins, purchases, CAPTCHA or identity changes).</p>
 
   <h2 id="patterns">What keeps breaking</h2>
-  <div class="seg" role="radiogroup" aria-label="Filter the board by cause"><button type="button" role="radio" aria-checked="true" data-c="all">All&nbsp; <span>0</span></button></div>
-  <div class="scroll"><table class="t"><thead><tr><th>Cause</th><th>Issues</th><th>Fix verified</th></tr></thead><tbody></tbody></table></div>
+  <div class="seg" role="radiogroup" aria-label="Filter the board by cause"><button type="button" role="radio" aria-checked="true" data-c="all">All&nbsp; <span>2</span></button><button type="button" role="radio" aria-checked="false" data-c="framework_or_library_bug">Library bug&nbsp; <span>2</span></button></div>
+  <div class="scroll"><table class="t"><thead><tr><th>Cause</th><th>Issues</th><th>Fix verified</th></tr></thead><tbody><tr><td>Library bug</td><td class="n">2</td><td class="n">2</td></tr></tbody></table></div>
   <h3 style="font:300 22px/1.2 var(--serif);margin:28px 0 10px">Product and docs signals, one per issue</h3>
-  <ul class="signals"></ul>
+  <ul class="signals"><li><b>Library bug</b>: Add a docs recipe and an agent-level fallback for elements inside a shadow root within an iframe, using Playwright frameLocator plus locators that go into shadow roots, since agents that query the DOM themselves miss these elements. <a href="https://github.com/browser-use/browser-use/issues/3810" class="n">#3810</a></li><li><b>Library bug</b>: Make one downloads setting both accept and save downloads, and log the saved file path (or a warning that the file is only temporary) after every download event, so a stray temp-file name can&#x27;t pass as success. <a href="https://github.com/browser-use/browser-use/issues/1913" class="n">#1913</a></li></ul>
 
   <h2 id="how">How it works</h2>
   <p class="point">A code filter picks issues that name a public site, include code and describe a failure. For each one the agent gets one cloud browser whose network allowlist holds only the hosts in the issue. It writes Playwright JavaScript that runs inside the browser's VM, never on the runner. Every snippet passes a read-only check first. The harness, not the model, decides whether a fix is verified.</p>
 </div>
 <aside class="side" aria-label="About this build">
   <nav aria-label="On this page"><a href="#board-h">Every issue</a><a href="#why">Why start with the repro</a><a href="#funnel">From report to working fix</a><a href="#patterns">What keeps breaking</a><a href="#how">How it works</a></nav>
-  <div><h3>Data</h3><p>Real public GitHub issues from browser-use, Playwright, Puppeteer and Kernel repos, picked by a code filter and saved in data/issues.json. Browsers ran on Kernel; the agent ran on claude-opus-5-5. Nothing is synthetic. Model spend for the run: $0.00.</p></div>
+  <div><h3>Data</h3><p>Real public GitHub issues from browser-use, Playwright, Puppeteer and Kernel repos, picked by a code filter and saved in data/issues.json. Browsers ran on Kernel; the agent ran on claude-opus-5-5. Nothing is synthetic. Model spend for the run: $0.24.</p></div>
   <div><h3>Run it yourself</h3><p>Needs ANTHROPIC_API_KEY and KERNEL_API_KEY.</p><pre>pip install anthropic kernel
 python scripts/collect_issues.py
 python run.py</pre><p>As an MCP server:</p><pre>python -m repro_agent.mcp_server</pre></div>

@@ -1,0 +1,226 @@
+{
+  "model": "claude-opus-5-5",
+  "stamp": "20261204-111709",
+  "results": [
+    {
+      "issue": {
+        "url": "https://github.com/browser-use/browser-use/issues/3810",
+        "repo": "browser-use/browser-use",
+        "number": 3810,
+        "title": "Interaction Issue: Agent unable to click elements inside Shadow DOM",
+        "state": "closed",
+        "created_at": "2025-12-24T04:26:36Z"
+      },
+      "target_hosts": [
+        "www.htmlelements.com"
+      ],
+      "verdict": {
+        "reproduced": "partly",
+        "cause": "framework_or_library_bug",
+        "symptom_observed": "The menu lives inside an iframe (index.htm), inside an open shadow root on <smart-ui-menu>. A plain document.querySelectorAll inside the frame finds 0 menu items, so selectors that don't go into shadow roots miss \"View\". Playwright frame locators do go into shadow roots: they found the items, the click on \"View\" opened its submenu, and the submenu items were visible.",
+        "evidence": "Repro: status 200, frames [\"\u2026/shadow-dom/\", \"\u2026/shadow-dom/index.htm\"], hostPresent: true, shadowOpen: true, lightDomViewCount: 0, shadowLabels [\"File\",\"Open Containing Folder\",\"Edit\",\"View\",\"Encoding\"], pwCount: 5, click: \"ok\", openAfter: [\"View\"]. Fix run: expanded: true, subVisible: true, subLabels [\"Solution Explorer\",\"Team Explorer\",\"Server Explorer\"]. I did not run browser-use 0.11.2 itself, so the agent's own failure wasn't reproduced directly.",
+        "repro_code": "await page.goto('https://www.htmlelements.com/demos/menu/shadow-dom/', {waitUntil:'load'});\nconst fr = page.frames().find(f=>f.url().includes('index.htm'));\nawait fr.waitForTimeout(2000);\nreturn { lightDomCount: await fr.evaluate(()=>document.querySelectorAll('smart-menu-items-group').length), shadowOpen: await fr.evaluate(()=>!!document.querySelector('smart-ui-menu')?.shadowRoot) };",
+        "fix_code": "await page.goto('https://www.htmlelements.com/demos/menu/shadow-dom/', {waitUntil:'load', timeout:45000});\nconst fr = page.frameLocator('iframe.demo-frame');\n// Playwright CSS/text locators pierce open shadow roots; scope to the iframe first\nconst view = fr.locator('smart-ui-menu smart-menu-items-group[label=\"View\"]').first();\nawait view.waitFor({state:'visible', timeout:15000});\nawait view.click();\nawait page.waitForTimeout(800);\nconst expanded = await view.evaluate(g => g.hasAttribute('expanded') || g.getAttribute('aria-expanded') === 'true');\nconst subVisible = await fr.locator('smart-menu-items-group[label=\"View\"] smart-menu-item').first().isVisible().catch(()=>false);\nconst subLabels = await fr.locator('smart-menu-items-group[label=\"View\"] > * smart-menu-item, smart-menu-items-group[label=\"View\"] smart-menu-item').evaluateAll(els => els.slice(0,6).map(e => e.getAttribute('label') || e.textContent.trim().slice(0,20)));\nreturn { expanded, subVisible, subLabels };",
+        "fix_summary": "First select the demo iframe, then use a Playwright locator, which goes into open shadow roots: frameLocator('iframe.demo-frame').locator('smart-menu-items-group[label=\"View\"]').click(). That opens the View submenu. A plain document.querySelector finds 0 elements there.",
+        "customer_reply": "I reproduced the selector side of this. The \"View\" item is two levels deep: inside the `iframe.demo-frame` (index.htm), then inside an open shadow root on `<smart-ui-menu>`. A plain `document.querySelectorAll` in that frame finds 0 menu items.\n\nPlain Playwright handles it: `page.frameLocator('iframe.demo-frame').locator('smart-menu-items-group[label=\"View\"]').click()` opened the submenu (expanded: true; Solution Explorer, Team Explorer and Server Explorer visible).\n\nI didn't run browser-use 0.11.2 itself, so I can't say exactly where the agent fails. Likely it doesn't index or click elements that sit inside a shadow root within an iframe. For now, a custom action that uses frame + shadow-piercing locators works. Please also try the latest browser-use, which may have improved iframe/shadow DOM handling.",
+        "product_signal": "Add a docs recipe and an agent-level fallback for elements inside a shadow root within an iframe, using Playwright frameLocator plus locators that go into shadow roots, since agents that query the DOM themselves miss these elements.",
+        "confidence": "medium",
+        "fix_verified": true,
+        "repro_ran": true,
+        "runs": 2,
+        "refused_runs": 0
+      },
+      "trace": [
+        {
+          "purpose": "repro",
+          "code": "const r = {};\nconst resp = await page.goto('https://www.htmlelements.com/demos/menu/shadow-dom/', {waitUntil:'load', timeout:45000});\nr.status = resp && resp.status(); r.url = page.url(); r.title = await page.title();\nr.frames = page.frames().map(f=>f.url());\nconst fr = page.frames().find(f=>f.url().includes('index.htm'));\nif (!fr) return r;\nawait fr.waitForTimeout(2000);\n// light-DOM-only querySelector (what a naive selector does)\nr.lightDomViewCount = await fr.evaluate(()=>[...document.querySelectorAll('smart-menu-items-group, smart-menu-item')].length);\nr.hostPresent = await fr.evaluate(()=>!!document.querySelector('smart-ui-menu'));\nr.shadowOpen = await fr.evaluate(()=>!!document.querySelector('smart-ui-menu')?.shadowRoot);\nr.shadowLabels = await fr.evaluate(()=>{const s=document.querySelector('smart-ui-menu')?.shadowRoot; if(!s) return null; return [...s.querySelectorAll('smart-menu-items-group')].map(e=>e.getAttribute('label')||e.textContent.trim().slice(0,20)).slice(0,12);});\n// Playwright piercing locator\nconst view = fr.locator('smart-menu-items-group', {hasText: /^\\s*View/}).first();\nr.pwCount = await fr.locator('smart-menu-items-group').count();\ntry { await fr.getByText('View', {exact:true}).first().click({timeout:5000}); r.click='ok'; } catch(e){ r.clickErr = e.message.slice(0,300); }\nawait fr.waitForTimeout(800);\nr.openAfter = await fr.evaluate(()=>{const s=document.querySelector('smart-ui-menu')?.shadowRoot; if(!s) return null; return [...s.querySelectorAll('smart-menu-items-group')].filter(g=>g.hasAttribute('expanded')||g.getAttribute('aria-expanded')==='true').map(g=>g.getAttribute('label')||g.textContent.trim().slice(0,15));});\nreturn r;",
+          "ok": true,
+          "result": {
+            "click": "ok",
+            "frames": [
+              "https://www.htmlelements.com/demos/menu/shadow-dom/",
+              "https://www.htmlelements.com/demos/menu/shadow-dom/index.htm"
+            ],
+            "hostPresent": true,
+            "lightDomViewCount": 0,
+            "openAfter": [
+              "View"
+            ],
+            "pwCount": 5,
+            "shadowLabels": [
+              "File",
+              "Open Containing Folder",
+              "Edit",
+              "View",
+              "Encoding"
+            ],
+            "shadowOpen": true,
+            "status": 200,
+            "title": "Shadow Dom | Web Component Menu",
+            "url": "https://www.htmlelements.com/demos/menu/shadow-dom/"
+          },
+          "elapsed_ms": 6454
+        },
+        {
+          "purpose": "fix",
+          "code": "await page.goto('https://www.htmlelements.com/demos/menu/shadow-dom/', {waitUntil:'load', timeout:45000});\nconst fr = page.frameLocator('iframe.demo-frame');\n// Playwright CSS/text locators pierce open shadow roots; scope to the iframe first\nconst view = fr.locator('smart-ui-menu smart-menu-items-group[label=\"View\"]').first();\nawait view.waitFor({state:'visible', timeout:15000});\nawait view.click();\nawait page.waitForTimeout(800);\nconst expanded = await view.evaluate(g => g.hasAttribute('expanded') || g.getAttribute('aria-expanded') === 'true');\nconst subVisible = await fr.locator('smart-menu-items-group[label=\"View\"] smart-menu-item').first().isVisible().catch(()=>false);\nconst subLabels = await fr.locator('smart-menu-items-group[label=\"View\"] > * smart-menu-item, smart-menu-items-group[label=\"View\"] smart-menu-item').evaluateAll(els => els.slice(0,6).map(e => e.getAttribute('label') || e.textContent.trim().slice(0,20)));\nreturn { expanded, subVisible, subLabels };",
+          "ok": true,
+          "result": {
+            "expanded": true,
+            "subLabels": [
+              "Solution Explorer",
+              "Team Explorer",
+              "Server Explorer"
+            ],
+            "subVisible": true
+          },
+          "elapsed_ms": 1657
+        }
+      ],
+      "stop_reason": "tool_use",
+      "usage": {
+        "input": 10,
+        "output": 3342,
+        "cache_write": 4688,
+        "cache_read": 9408
+      },
+      "cost_usd": 0.0922,
+      "seconds": 41.2,
+      "model": "claude-opus-5-5",
+      "theme": "frames"
+    },
+    {
+      "issue": {
+        "url": "https://github.com/browser-use/browser-use/issues/1913",
+        "repo": "browser-use/browser-use",
+        "number": 1913,
+        "title": "Bug: Downloads are not saved",
+        "state": "closed",
+        "created_at": "2025-06-05T07:03:50Z"
+      },
+      "target_hosts": [
+        "file-examples.com"
+      ],
+      "verdict": {
+        "reproduced": "partly",
+        "cause": "framework_or_library_bug",
+        "symptom_observed": "Clicking the 100kB DOC link fires a Playwright download event (suggested name file-sample_100kB.doc), but nothing saves the file to a real path. In our cloud VM the native download was also canceled. The same bytes can be fetched without trouble through the context request API.",
+        "evidence": "Page loads: status 200, title \"Sample .doc and .docx download | File Examples Download\", link href https://file-examples.com/wp-content/storage/2017/02/file-sample_100kB.doc. That href returns an HTML interstitial (\"ctype\":\"text/html; charset=UTF-8\",\"bytes\":1280,\"magic\":\"3c 21 44 4f 43 54 59 50\"). It then triggers a download from \"https://file-examples.com/storage/feae6a1ffc6b128729cc983/2017/02/file-sample_100kB.doc\" with \"suggested\":\"file-sample_100kB.doc\". In our VM the native download ended with \"failure\":\"canceled\", and dl.path() threw \"download.path: canceled\". That happened even in a fresh context with acceptDownloads:true. Fetching the download URL with page.request returned \"status\":200,\"ctype\":\"application/msword\",\"bytes\":100352,\"magic\":\"d0 cf 11 e0 a1 b1 1a e1\", which is a valid OLE .doc. Not tested: browser-use 0.2.5 itself. The diagnosis matches the reporter's description (a temp file with no extension that gets deleted) and the thread comment that save_downloads_path works.",
+        "repro_code": "const pageUrl='https://file-examples.com/index.php/sample-documents-download/sample-doc-download/';\nawait page.goto(pageUrl,{waitUntil:'domcontentloaded'});\nconst link=page.locator('a[href$=\"file-sample_100kB.doc\"]').first();\nconst [dl]=await Promise.all([page.waitForEvent('download',{timeout:20000}),link.click()]);\nconst r={suggested:dl.suggestedFilename(),dlUrl:dl.url(),failure:await dl.failure()};\ntry{r.tempPath=await dl.path();}catch(e){r.pathErr=String(e).slice(0,200);}\nreturn r;",
+        "fix_code": "const r = {};\nconst pageUrl = 'https://file-examples.com/index.php/sample-documents-download/sample-doc-download/';\nawait page.goto(pageUrl, {waitUntil:'domcontentloaded'});\nconst link = page.locator('a[href$=\"file-sample_100kB.doc\"]').first();\nconst [dl] = await Promise.all([page.waitForEvent('download', {timeout:20000}), link.click()]);\nconst url = dl.url();\nr.dlUrl = url; r.dlFailure = await dl.failure();\nconst res = await page.request.get(url, { headers: { Referer: page.url() } });\nconst body = await res.body();\nr.status = res.status(); r.ctype = res.headers()['content-type']; r.cdisp = res.headers()['content-disposition'] || null;\nr.bytes = body.length;\nr.magic = Array.from(body.slice(0,8)).map(b=>b.toString(16).padStart(2,'0')).join(' ');\nreturn r;",
+        "fix_summary": "Playwright puts each download in a temp file with a random name and deletes it when the context closes, unless something calls download.saveAs(). In browser-use 0.2.5, setting downloads_dir doesn't make it save the file. Setting save_downloads_path does (confirmed by a commenter on the issue). If the native download is unreliable, a fallback is to read the URL from the download event and fetch it with context.request. That fallback returned the valid 100,352-byte .doc in our run.",
+        "customer_reply": "I could reproduce part of this. Playwright saves each download as a temp file with a random name (your file with no extension) and deletes it when the browser closes, unless something calls `download.saveAs()`. In browser-use 0.2.5, setting `downloads_dir` doesn't trigger that save. Set `save_downloads_path=\"~/.config/browseruse/downloads\"` in BrowserProfile instead, as @helingai found, or upgrade. I didn't run 0.2.5 itself. Also, on this site the link first opens an HTML page, which then starts the real download from `/storage/<token>/file-sample_100kB.doc`. If the native download gets canceled, read the URL from the download event and fetch it with `context.request.get(url)`. That returned the valid 100,352-byte .doc in our test.",
+        "product_signal": "Make one downloads setting both accept and save downloads, and log the saved file path (or a warning that the file is only temporary) after every download event, so a stray temp-file name can't pass as success.",
+        "confidence": "medium",
+        "fix_verified": true,
+        "repro_ran": true,
+        "runs": 5,
+        "refused_runs": 0
+      },
+      "trace": [
+        {
+          "purpose": "repro",
+          "code": "const r = {};\nconst resp = await page.goto('https://file-examples.com/index.php/sample-documents-download/sample-doc-download/', {waitUntil:'domcontentloaded', timeout:45000});\nr.status = resp && resp.status(); r.url = page.url(); r.title = await page.title();\nconst links = await page.$$eval('a', as => as.filter(a => /download/i.test(a.textContent) || /\\.docx?$/i.test(a.href)).map(a => ({t:a.textContent.trim().slice(0,40), h:a.href})).slice(0,12));\nr.links = links;\nreturn r;",
+          "ok": true,
+          "result": {
+            "links": [
+              {
+                "h": "https://file-examples.com/wp-content/storage/2017/02/file-sample_100kB.doc",
+                "t": "Download sample DOC file"
+              },
+              {
+                "h": "https://file-examples.com/wp-content/storage/2017/02/file-sample_500kB.doc",
+                "t": "Download sample DOC file"
+              },
+              {
+                "h": "https://file-examples.com/wp-content/storage/2017/02/file-sample_1MB.doc",
+                "t": "Download sample DOC file"
+              },
+              {
+                "h": "https://file-examples.com/wp-content/storage/2017/02/file-sample_100kB.docx",
+                "t": "Download sample DOCX file"
+              },
+              {
+                "h": "https://file-examples.com/wp-content/storage/2017/02/file-sample_500kB.docx",
+                "t": "Download sample DOCX file"
+              },
+              {
+                "h": "https://file-examples.com/wp-content/storage/2017/02/file-sample_1MB.docx",
+                "t": "Download sample DOCX file"
+              }
+            ],
+            "status": 200,
+            "title": "Sample .doc and .docx download | File Examples Download",
+            "url": "https://file-examples.com/index.php/sample-documents-download/sample-doc-download/"
+          },
+          "elapsed_ms": 2208
+        },
+        {
+          "purpose": "repro",
+          "code": "const r = {};\nif (!page.url().includes('sample-doc-download')) await page.goto('https://file-examples.com/index.php/sample-documents-download/sample-doc-download/', {waitUntil:'domcontentloaded'});\nconst link = page.locator('a[href$=\"file-sample_100kB.doc\"]').first();\nlet dl = null;\ntry {\n  [dl] = await Promise.all([page.waitForEvent('download', {timeout:20000}), link.click()]);\n} catch(e) { r.err = String(e).slice(0,200); }\nif (dl) {\n  r.suggested = dl.suggestedFilename();\n  r.dlUrl = dl.url();\n  r.failure = await dl.failure();\n  try { r.tempPath = await dl.path(); } catch(e) { r.pathErr = String(e).slice(0,200); }\n}\nr.pageUrl = page.url();\nreturn r;",
+          "ok": true,
+          "result": {
+            "dlUrl": "https://file-examples.com/storage/feae6a1ffc6b128729cc983/2017/02/file-sample_100kB.doc",
+            "failure": "canceled",
+            "pageUrl": "https://file-examples.com/wp-content/storage/2017/02/file-sample_100kB.doc",
+            "pathErr": "Error: download.path: canceled",
+            "suggested": "file-sample_100kB.doc"
+          },
+          "elapsed_ms": 3926
+        },
+        {
+          "purpose": "fix",
+          "code": "const r = {};\nconst ctx = await browser.newContext({ acceptDownloads: true });\nconst p = await ctx.newPage();\nawait p.goto('https://file-examples.com/index.php/sample-documents-download/sample-doc-download/', {waitUntil:'domcontentloaded'});\nconst link = p.locator('a[href$=\"file-sample_100kB.doc\"]').first();\nconst [dl] = await Promise.all([p.waitForEvent('download', {timeout:20000}), link.click()]);\nr.suggested = dl.suggestedFilename();\nr.failure = await dl.failure();\ntry { r.tempPath = await dl.path(); } catch(e) { r.pathErr = String(e).slice(0,200); }\nconst target = '/tmp/browseruse-downloads/' + dl.suggestedFilename();\ntry { await dl.saveAs(target); r.savedTo = target; } catch(e) { r.saveErr = String(e).slice(0,200); }\nawait ctx.close();\nreturn r;",
+          "ok": true,
+          "result": {
+            "failure": "canceled",
+            "pathErr": "Error: download.path: canceled",
+            "saveErr": "Error: download.saveAs: canceled",
+            "suggested": "file-sample_100kB.doc"
+          },
+          "elapsed_ms": 4260
+        },
+        {
+          "purpose": "fix",
+          "code": "const r = {};\nconst pageUrl = 'https://file-examples.com/index.php/sample-documents-download/sample-doc-download/';\nawait page.goto(pageUrl, {waitUntil:'domcontentloaded'});\nconst href = await page.locator('a[href$=\"file-sample_100kB.doc\"]').first().getAttribute('href');\nconst res = await page.request.get(href, { headers: { Referer: pageUrl } });\nconst body = await res.body();\nr.status = res.status(); r.finalUrl = res.url();\nr.ctype = res.headers()['content-type']; r.cdisp = res.headers()['content-disposition'] || null;\nr.bytes = body.length;\nr.magic = Array.from(body.slice(0,8)).map(b=>b.toString(16).padStart(2,'0')).join(' ');\nreturn r;",
+          "ok": true,
+          "result": {
+            "bytes": 1280,
+            "cdisp": null,
+            "ctype": "text/html; charset=UTF-8",
+            "finalUrl": "https://file-examples.com/wp-content/storage/2017/02/file-sample_100kB.doc",
+            "magic": "3c 21 44 4f 43 54 59 50",
+            "status": 200
+          },
+          "elapsed_ms": 630
+        },
+        {
+          "purpose": "fix",
+          "code": "const r = {};\nconst pageUrl = 'https://file-examples.com/index.php/sample-documents-download/sample-doc-download/';\nawait page.goto(pageUrl, {waitUntil:'domcontentloaded'});\nconst link = page.locator('a[href$=\"file-sample_100kB.doc\"]').first();\nconst [dl] = await Promise.all([page.waitForEvent('download', {timeout:20000}), link.click()]);\nconst url = dl.url();\nr.dlUrl = url; r.dlFailure = await dl.failure();\nconst res = await page.request.get(url, { headers: { Referer: page.url() } });\nconst body = await res.body();\nr.status = res.status(); r.ctype = res.headers()['content-type']; r.cdisp = res.headers()['content-disposition'] || null;\nr.bytes = body.length;\nr.magic = Array.from(body.slice(0,8)).map(b=>b.toString(16).padStart(2,'0')).join(' ');\nreturn r;",
+          "ok": true,
+          "result": {
+            "bytes": 100352,
+            "cdisp": null,
+            "ctype": "application/msword",
+            "dlFailure": "canceled",
+            "dlUrl": "https://file-examples.com/storage/feae6a1ffc6b128729cc983/2017/02/file-sample_100kB.doc",
+            "magic": "d0 cf 11 e0 a1 b1 1a e1",
+            "status": 200
+          },
+          "elapsed_ms": 3799
+        }
+      ],
+      "stop_reason": "tool_use",
+      "usage": {
+        "input": 16,
+        "output": 4838,
+        "cache_write": 8979,
+        "cache_read": 39781
+      },
+      "cost_usd": 0.1497,
+      "seconds": 64.4,
+      "model": "claude-opus-5-5",
+      "theme": "headless"
+    }
+  ]
+}
