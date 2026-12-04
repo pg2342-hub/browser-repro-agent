@@ -47,10 +47,20 @@ def e(x) -> str:
 
 
 def latest() -> dict:
+    """Every saved run merged, newest result per issue, limited to the current issue set."""
     runs = sorted((ROOT / "runs").glob("*/results.json"))
     if not runs:
         sys.exit("no runs yet")
-    return json.loads(runs[-1].read_text())
+    current = {i["url"] for i in json.loads((ROOT / "data" / "issues.json").read_text())["issues"]}
+    by_url, model = {}, None
+    for path in runs:
+        d = json.loads(path.read_text())
+        model = d.get("model", model)
+        for r in d["results"]:
+            if r["issue"]["url"] in current:
+                by_url[r["issue"]["url"]] = r
+    order = [i["url"] for i in json.loads((ROOT / "data" / "issues.json").read_text())["issues"]]
+    return {"model": model, "results": [by_url[u] for u in order if u in by_url]}
 
 
 def funnel_svg(n_total, n_ran, n_repro, n_fixed) -> str:
