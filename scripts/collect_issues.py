@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repro_agent.github_issues import fetch_issue, issue_as_text, search_issues  # noqa: E402
 from repro_agent.safety import target_hosts  # noqa: E402
 
-REPOS = ["browser-use/browser-use", "microsoft/playwright", "puppeteer/puppeteer", "onkernel/kernel-images"]
+REPOS = ["browser-use/browser-use", "microsoft/playwright", "puppeteer/puppeteer"]
 THEMES = {
     "timeouts": "timeout waiting",
     "selectors": "selector not found",
@@ -95,6 +95,7 @@ def main() -> None:
         issue["target_hosts"] = target_hosts(issue_as_text(issue))
         issues.append(issue)
         time.sleep(0.5)
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps({
         "collected_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "repos": REPOS, "since": SINCE, "candidates_seen": len(cands), "issues": issues,
