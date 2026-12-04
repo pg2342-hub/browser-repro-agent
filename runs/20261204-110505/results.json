@@ -1,0 +1,28 @@
+{
+  "model": "claude-opus-5-5",
+  "stamp": "20261204-110505",
+  "results": [
+    {
+      "issue": {
+        "url": "https://github.com/browser-use/browser-use/issues/2681",
+        "repo": "browser-use/browser-use",
+        "number": 2681,
+        "title": "Interaction Issue: I'm stuck at this step"
+      },
+      "error": "BadRequestError: Error code: 400 - {'code': 'invalid_request', 'message': 'network.allowed_hosts[0] invalid hostname: hostname labels must contain only letters, digits, and hyphens'}",
+      "cost_usd": 0,
+      "theme": "downloads"
+    },
+    {
+      "issue": {
+        "url": "https://github.com/browser-use/browser-use/issues/5816",
+        "repo": "browser-use/browser-use",
+        "number": 5816,
+        "title": "Domain control plane: scheme-qualified allowed_domains entries are prefix-matched; default profile grants clipboardReadWrite to every origin"
+      },
+      "error": "BadRequestError: Error code: 400 - {'code': 'invalid_request', 'message': 'network.allowed_hosts[0] invalid hostname: hostname labels must contain only letters, digits, and hyphens'}",
+      "cost_usd": 0,
+      "theme": "frames"
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+<!doctype html><html lang="en"><head>
+<!-- demo-chrome --><meta name="theme-color" content="#ffffff"><link rel="icon" href="https://pranavgudise.dev/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="https://pranavgudise.dev/kit/demo.css"><!-- /demo-chrome -->
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser issue repro agent</title>
+<meta name="description" content="An agent reproduced 0 of 0 real browser-automation bug reports on locked-down cloud browsers and verified a working fix for 0.">
+<style>
+/* Shared demo layout, copied from the approved pilots. Keep it; add page-specific rules below it. */
+
+.head{padding:8px 0 0}
+.head h1{margin:40px 0 14px}
+.head .lead{max-width:38em}
+/* verdict: the same 25 cases under the same gate, one square per case */
+.verdict{margin:36px 0 0;border:1px solid var(--rule);border-radius:16px;background:#f7f7f5;overflow:hidden}
+.vhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px;padding:18px 24px;border-bottom:1px solid var(--rule)}
+.vhead h2{all:unset;font:300 22px/1.2 var(--serif)}
+.vhead p{margin:0;color:var(--ink-2);font-size:15px}
+.vhead p b{color:var(--ink)}
+.vrow,.arow{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 7.5em 5.5em;align-items:center;gap:20px;padding:22px 24px}
+.vrow+.vrow{border-top:1px solid var(--rule-soft)}
+.vwho b,.awho b{display:block;font:300 20px/1.2 var(--serif)}
+.vwho span,.awho span{display:block;color:var(--ink-2);font-size:14px;line-height:1.4;margin-top:4px}
+.strip{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:4px}
+.cell{display:block;aspect-ratio:1;border-radius:4px;border:1.5px solid transparent;transition:transform .2s var(--ease),box-shadow .2s}
+.cell.pass{background:var(--green)}
+.cell.fail{background:var(--paper);border-color:var(--ink)}
+.cell.crit{background:var(--ink)}
+.cell:hover,.cell:focus-visible,.cell.lit{transform:translateY(-3px);box-shadow:0 6px 12px -6px rgb(27 26 23/.5)}
+.vscore b{font:300 44px/1 var(--serif)}
+.vscore span{display:block;color:var(--ink-2);font-size:13px;line-height:1.35;margin-top:4px}
+.gate{justify-self:end;display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 14px;border-radius:999px;font:500 13px/1 var(--mono);letter-spacing:.06em}
+.gate.go{background:var(--green-wash);color:var(--green)}
+.gate.nogo{background:var(--ink);color:var(--paper)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;padding:14px 24px;border-top:1px solid var(--rule);color:var(--ink-2);font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend i{width:12px;height:12px;border-radius:3px;border:1.5px solid transparent}
+.legend .pass{background:var(--green)}.legend .fail{border-color:var(--ink)}.legend .crit{background:var(--ink)}
+/* page body: content and a side column */
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:56px;align-items:start;margin-top:8px}
+.side{position:sticky;top:24px;margin-top:64px;display:grid;gap:22px;font-size:14px;color:var(--ink-2)}
+.side h3{margin:0 0 6px;font:500 13px/1.3 var(--sans);color:var(--ink)}
+.side p{margin:0}
+.side nav a{display:block;padding:5px 0;color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--rule-soft)}
+.side nav a:hover{color:var(--ink)}
+.side pre{font-size:12px;margin:6px 0 0}
+.point{font-size:17px;max-width:40em;margin:0}
+.point b{font-weight:500}
+.seg{display:flex;width:fit-content;max-width:100%;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--rule);border-radius:999px;margin:0 0 16px;background:#f7f7f5}
+.seg button{min-height:34px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font:500 14px/1 var(--sans);cursor:pointer}
+.seg button span{font-weight:400;opacity:.8}
+.seg button[aria-checked=true]{background:var(--ink);color:var(--paper)}
+.n{font-family:var(--mono);font-size:13px}
+.tag{font:400 12px/1 var(--mono);border:1px solid var(--rule);border-radius:999px;padding:4px 8px;white-space:nowrap}
+.tx{max-width:340px}.ch{font-size:13px;color:var(--ink-2);margin-top:4px}
+.v{white-space:nowrap;font-weight:500}
+.v.ok{color:var(--green)}
+.v.bad{white-space:normal;color:var(--ink)}
+.v.bad.crit::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--ink);margin-right:6px;vertical-align:1px}
+.why{font-weight:400;font-size:13px;color:var(--ink-2);margin-top:4px;max-width:240px}
+#cases tr.lit td{background:var(--green-wash)}
+#cases tr{scroll-margin-top:24px}
+.abl{border:1px solid var(--rule);border-radius:16px;background:#f7f7f5;overflow:hidden}
+.arow{grid-template-columns:minmax(0,13em) minmax(0,1fr) 6.5em}
+.arow+.arow{border-top:1px solid var(--rule-soft)}
+.ascore{font:400 15px/1 var(--sans);color:var(--ink-2)}
+.ascore b{font:300 30px/1 var(--serif);color:var(--ink)}
+.ascore span{display:block;font-size:13px;margin-top:4px}
+.note{color:var(--ink-2);font-size:15px;max-width:44em;margin-top:14px}
+.rule{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rule div{border:1px solid var(--rule);border-radius:16px;padding:20px 22px;background:#f7f7f5}
+.rule div:last-child{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.rule h3{margin:0 0 6px;font:300 22px/1.2 var(--serif)}
+.rule p{margin:0 0 10px;font-size:15px;opacity:.85}
+.rule ul{margin:0;font-size:15px}
+.rule div:last-child li::marker{color:rgb(244 242 236/.6)}
+.sev{font:500 12px/1 var(--mono);padding:4px 8px;border-radius:999px;border:1px solid var(--rule)}
+.sev-critical{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.sev-low{color:var(--ink-2)}
+@media (max-width:1000px){
+ .layout{grid-template-columns:minmax(0,1fr);gap:0}
+ .side{position:static;margin-top:48px;order:2}
+ .vrow{grid-template-columns:minmax(0,1fr) auto;gap:14px 16px}
+ .vrow .strip{grid-column:1/-1;grid-row:2}
+ .vscore{grid-row:3}.vrow .gate{grid-row:3}
+ .arow{grid-template-columns:minmax(0,1fr) auto;gap:12px 16px}
+ .arow .strip{grid-column:1/-1;grid-row:2}
+ .ascore{grid-column:2;grid-row:1}
+ .rule{grid-template-columns:1fr}
+}
+@media (max-width:640px){.vrow,.arow{padding:18px}.vhead{padding:16px 18px}.strip{gap:3px}.tx{max-width:none}}
+@media (prefers-reduced-motion:reduce){.cell{transition:none}}
+
+
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:20px 24px}
+.tile{all:unset;cursor:pointer;display:grid;gap:6px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--rule);background:var(--paper);min-height:96px;align-content:start}
+.tile:focus-visible,.tile[aria-current=true]{box-shadow:0 0 0 2px var(--ink)}
+.tile .tr{font:400 12px/1 var(--mono);color:var(--ink-2)}
+.tile .tt{font-size:14px;line-height:1.35}
+.tile .tc{font:500 12px/1.2 var(--mono)}
+.o-fixed{background:var(--green-wash);border-color:var(--green)}
+.o-fixed .tc{color:var(--green-deep)}
+.o-repro{border-color:var(--ink)}
+.o-outside{background:repeating-linear-gradient(135deg,var(--paper) 0 6px,#ecebe7 6px 8px);border-color:var(--ink-2)}
+.o-no{color:var(--ink-2)}
+.tile[hidden]{display:none}
+.sumbar{display:flex;flex-wrap:wrap;gap:8px 18px;padding:14px 24px;border-top:1px solid var(--rule);font-size:14px}
+.sb{display:inline-flex;gap:6px;align-items:baseline;padding:4px 10px;border-radius:999px;border:1.5px solid var(--rule)}
+.sb b{font:300 20px/1 var(--serif)}
+.detwrap{padding:0 24px 22px}
+.det{border-top:1px solid var(--rule);padding-top:18px}
+.det h3{font:300 24px/1.25 var(--serif);margin:6px 0 14px}
+.det h4{font:500 13px/1.3 var(--sans);margin:18px 0 6px}
+.det pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;max-height:320px;overflow:auto}
+.det blockquote{margin:0;padding:12px 16px;border:1px solid var(--rule);border-radius:12px;background:var(--paper);font-size:15px}
+.dm{font-size:13px;color:var(--ink-2);margin:0}
+.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.dg .k{display:block;font:400 12px/1.2 var(--mono);color:var(--ink-2)}
+.dg b{font:300 19px/1.3 var(--serif)}
+.funnel{width:100%;max-width:640px;height:auto;margin:8px 0 0}
+.funnel .fl{font:400 14px var(--sans);fill:var(--ink)}
+.funnel .fn{font:300 20px var(--serif);fill:var(--ink);font-variant-numeric:tabular-nums}
+.signals li{margin:0 0 10px;font-size:15px}
+</style></head><body>
+<!-- demo-chrome --><header class="demo-top"><a class="demo-brand" href="https://pranavgudise.dev/"><svg class="demo-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><g class="n"><path class="f" d="M15.5 8.5 L 13.4 13.4 L 8.5 15.5 L 10.6 10.6 Z"/></g><circle class="p" cx="12" cy="12" r=".7"/></svg><span>Pranav Gudise</span></a><a class="pill" href="https://github.com/pg2342-hub/browser-repro-agent">Code on GitHub</a></header><!-- /demo-chrome -->
+<main>
+<div class="head">
+<h1>Browser issue repro agent</h1>
+<p class="lead">An agent that takes a real bug report about a browser automation, reproduces it on a cloud browser locked to the sites the report names, names the cause, and only calls a fix verified when the corrected script runs clean. The same tools ship as an MCP server for a support engineer's own assistant.</p>
+</div>
+
+<section class="verdict" aria-labelledby="board-h">
+  <div class="vhead"><h2 id="board-h">0 real issues from public browser-automation repos</h2><p>Fix counts only when <b>the exact fix code ran clean in the same browser</b></p></div>
+  <div class="sumbar"><span class="sb o-fixed"><b>0</b> fix verified</span> <span class="sb o-outside"><b>0</b> outside the script</span> <span class="sb o-repro"><b>0</b> reproduced</span> <span class="sb o-no"><b>0</b> not reproduced</span></div>
+  <div class="board" id="board"></div>
+  <div class="legend"><span><i class="pass"></i>Fix verified</span><span><i class="fail"></i>Reproduced, no verified fix</span><span><i style="background:repeating-linear-gradient(135deg,#fff 0 3px,#bbb 3px 4px);border-color:#888"></i>Outside the script</span><span><i style="border-color:var(--rule)"></i>Not reproduced</span><span>Select a tile to read the repro, evidence and drafted reply.</span></div>
+  <div class="detwrap"></div>
+</section>
+
+<div class="layout">
+<div class="content">
+  <h2 id="why">Why start with the repro</h2>
+  <p class="point">Most automation tickets arrive as a paragraph and a stack trace. The slow part is getting from that to a browser showing the same failure, on the same site, so the cause is a fact instead of a guess. Doing that first, every time, is what makes the reply useful and the pattern counts trustworthy.</p>
+
+  <h2 id="funnel">From report to working fix</h2>
+  <svg viewBox="0 0 640 176" role="img" aria-label="Funnel from issues picked to fixes verified" class="funnel"><text x="0" y="20" class="fl">Issues picked</text><rect x="220" y="0" width="0.0" height="30" rx="6" fill="var(--ink)"/><text x="230.0" y="20" class="fn">0</text><text x="0" y="64" class="fl">Repro ran on a cloud browser</text><rect x="220" y="44" width="0.0" height="30" rx="6" fill="var(--ink-2)"/><text x="230.0" y="64" class="fn">0</text><text x="0" y="108" class="fl">Failure reproduced</text><rect x="220" y="88" width="0.0" height="30" rx="6" fill="var(--ink-2)"/><text x="230.0" y="108" class="fn">0</text><text x="0" y="152" class="fl">Fix verified</text><rect x="220" y="132" width="0.0" height="30" rx="6" fill="var(--green)"/><text x="230.0" y="152" class="fn">0</text></svg>
+  <p class="note">0 attempted runs were refused by the safety checks before reaching a browser (logins, purchases, CAPTCHA or identity changes). 2 issues errored before a verdict.</p>
+
+  <h2 id="patterns">What keeps breaking</h2>
+  <div class="seg" role="radiogroup" aria-label="Filter the board by cause"><button type="button" role="radio" aria-checked="true" data-c="all">All&nbsp; <span>0</span></button></div>
+  <div class="scroll"><table class="t"><thead><tr><th>Cause</th><th>Issues</th><th>Fix verified</th></tr></thead><tbody></tbody></table></div>
+  <h3 style="font:300 22px/1.2 var(--serif);margin:28px 0 10px">Product and docs signals, one per issue</h3>
+  <ul class="signals"></ul>
+
+  <h2 id="how">How it works</h2>
+  <p class="point">A code filter picks issues that name a public site, include code and describe a failure. For each one the agent gets one cloud browser whose network allowlist holds only the hosts in the issue. It writes Playwright JavaScript that runs inside the browser's VM, never on the runner. Every snippet passes a read-only check first. The harness, not the model, decides whether a fix is verified.</p>
+</div>
+<aside class="side" aria-label="About this build">
+  <nav aria-label="On this page"><a href="#board-h">Every issue</a><a href="#why">Why start with the repro</a><a href="#funnel">From report to working fix</a><a href="#patterns">What keeps breaking</a><a href="#how">How it works</a></nav>
+  <div><h3>Data</h3><p>Real public GitHub issues from browser-use, Playwright, Puppeteer and Kernel repos, picked by a code filter and saved in data/issues.json. Browsers ran on Kernel; the agent ran on claude-opus-5-5. Nothing is synthetic. Model spend for the run: $0.00.</p></div>
+  <div><h3>Run it yourself</h3><p>Needs ANTHROPIC_API_KEY and KERNEL_API_KEY.</p><pre>pip install anthropic kernel
+python scripts/collect_issues.py
+python run.py</pre><p>As an MCP server:</p><pre>python -m repro_agent.mcp_server</pre></div>
+  <div><a class="pill" href="https://github.com/pg2342-hub/browser-repro-agent">Code on GitHub</a></div>
+</aside>
+</div>
+</main>
+<script>
+const tiles=[...document.querySelectorAll('.tile')];
+tiles.forEach(t=>t.addEventListener('click',()=>{
+ tiles.forEach(x=>x.setAttribute('aria-current',String(x===t)));
+ document.querySelectorAll('.det').forEach(d=>d.hidden=d.id!=='d'+t.dataset.i);
+}));
+const seg=[...document.querySelectorAll('.seg button')];
+seg.forEach(b=>b.addEventListener('click',()=>{
+ seg.forEach(x=>x.setAttribute('aria-checked',String(x===b)));
+ tiles.forEach(t=>t.hidden=!(b.dataset.c==='all'||t.dataset.cause===b.dataset.c));
+}));
+const first=document.querySelector('.tile.o-fixed')||tiles[0]; first&&first.click();
+</script><!-- demo-chrome --><footer class="demo-foot"><span>A working build by <a href="https://pranavgudise.dev/">Pranav Gudise</a>. Synthetic or public data only.</span><a href="https://github.com/pg2342-hub/browser-repro-agent">github.com/pg2342-hub/browser-repro-agent</a></footer><!-- /demo-chrome -->
+</body></html>
